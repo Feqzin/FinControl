@@ -2,7 +2,7 @@ import type { Express, RequestHandler } from "express";
 import type { Pool } from "pg";
 import { DEFAULT_ACCENT, isAccentColor } from "../shared/appearance.js";
 import { isValidDashboardShortcuts } from "../shared/dashboard-shortcuts.js";
-import { DEFAULT_DASHBOARD_LAYOUT, isDashboardLayout } from "../shared/dashboard-layout.js";
+import { DEFAULT_DASHBOARD_LAYOUT, normalizeDashboardLayout } from "../shared/dashboard-layout.js";
 
 export function registerDashboardShortcutsRoutes(
   app: Express,
@@ -14,17 +14,17 @@ export function registerDashboardShortcutsRoutes(
       const result = await pool.query<{ layout: unknown }>(
         "SELECT layout FROM user_dashboard_layout WHERE user_id = $1", [(req.user as { id: string }).id],
       );
-      const layout = result.rows[0]?.layout;
-      res.json({ layout: isDashboardLayout(layout) ? layout : DEFAULT_DASHBOARD_LAYOUT });
+      const layout = normalizeDashboardLayout(result.rows[0]?.layout);
+      res.json({ layout: layout ?? DEFAULT_DASHBOARD_LAYOUT });
     } catch (error) { next(error); }
   });
   app.put("/api/dashboard/layout", requireAuth, async (req, res, next) => {
-    if (!isDashboardLayout(req.body?.layout)) {
+    const layout = normalizeDashboardLayout(req.body?.layout);
+    if (!layout) {
       res.status(400).json({ message: "Organização do painel inválida." });
       return;
     }
     try {
-      const layout = req.body.layout;
       await pool.query(`INSERT INTO user_dashboard_layout (user_id, layout) VALUES ($1, $2::jsonb)
         ON CONFLICT (user_id) DO UPDATE SET layout = EXCLUDED.layout, updated_at = now()`,
         [(req.user as { id: string }).id, JSON.stringify(layout)]);
