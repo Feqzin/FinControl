@@ -64,6 +64,7 @@ import {
 } from "@/services/api/servicos";
 import { formatCurrencyBRL } from "@/utils/formatters";
 import { useLocation } from "wouter";
+import { DashboardLayoutButton, DashboardLayoutGrid, useDashboardLayout } from "@/components/dashboard/DashboardLayoutEditor";
 import { DashboardQuickActions } from "@/components/dashboard/DashboardQuickActions";
 import { DashboardPageHeader } from "@/components/dashboard/DashboardPageHeader";
 import { VacationModeDialog } from "@/components/dashboard/VacationModeDialog";
@@ -184,6 +185,7 @@ export default function Dashboard() {
     setMobileModeAuto,
     setMobileModeManual,
   } = useUIPreferences();
+  const layoutEditor = useDashboardLayout(isEssentialMode);
   const [selectedMonth, setSelectedMonth] = useState(() => format(new Date(), "yyyy-MM"));
   const [balanceMode, setBalanceMode] = useState<DashboardBalanceMode>("monthly");
   const [pendingVencimentoActionId, setPendingVencimentoActionId] = useState<string | null>(null);
@@ -868,6 +870,7 @@ export default function Dashboard() {
                   ))}
                 </SelectContent>
               </Select>
+              <DashboardLayoutButton editor={layoutEditor} />
               <Dialog>
                 <DialogTrigger asChild>
                   <Button variant="outline" className="h-9 w-full justify-center gap-2 rounded-xl sm:h-10 lg:w-auto">
@@ -919,7 +922,8 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {sectionStatus.saldo.isLoading ? (
+        <DashboardLayoutGrid editor={layoutEditor} blocks={{
+          saldo: (sectionStatus.saldo.isLoading ? (
           <FintechLoadingSurface className="rounded-2xl" contentClassName="p-4 sm:p-5">
             <Skeleton className="h-3 w-28 rounded-full bg-muted/60" />
             <Skeleton className="mt-3 h-10 w-40 rounded-xl bg-muted/70" />
@@ -962,14 +966,9 @@ export default function Dashboard() {
               </CardContent>
             </Card>
           </DashboardBalanceModeTooltip>
-        )}
-
-        <DashboardQuickActions
-          onNavigate={setLocation}
-        />
-
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <Card className="essential-surface flex flex-col" data-testid="essencial-proxima-conta">
+        )),
+          atalhos: <DashboardQuickActions onNavigate={setLocation} editing={layoutEditor.editing} />,
+          proxima: (<Card className="essential-surface flex flex-col" data-testid="essencial-proxima-conta">
             <CardHeader className="pb-2">
             <CardTitle className="flex items-center gap-3 text-base"><span className="essential-icon"><Receipt aria-hidden="true" /></span>Próxima conta</CardTitle>
           </CardHeader>
@@ -1033,9 +1032,8 @@ export default function Dashboard() {
                 </>
               )}
             </CardContent>
-          </Card>
-
-          <Card className="essential-surface flex flex-col" data-testid="essencial-receber">
+          </Card>),
+          receber: (<Card className="essential-surface flex flex-col" data-testid="essencial-receber">
             <CardHeader className="pb-2">
               <CardTitle className="flex items-center gap-3 text-base"><span className="essential-icon"><Wallet aria-hidden="true" /></span>Dinheiro para receber</CardTitle>
             </CardHeader>
@@ -1061,8 +1059,8 @@ export default function Dashboard() {
                 Ver pessoas
               </Button>
             </CardContent>
-          </Card>
-        </div>
+          </Card>),
+        }} />
 
       </div>
     );

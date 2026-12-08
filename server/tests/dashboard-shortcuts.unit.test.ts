@@ -55,3 +55,38 @@ test("atalhos exigem autenticação, validam escolhas e isolam cada conta", asyn
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test("organização exige sessão, valida blocos e persiste por conta", async () => {
+  const { DEFAULT_DASHBOARD_LAYOUT } = await import("../../shared/dashboard-layout");
+  const saved = new Map<string, unknown>();
+  const pool = { async query(sql: string, params: unknown[]) {
+    const id = params[0] as string;
+    if (sql.startsWith("SELECT")) return { rows: saved.has(id) ? [{ layout: saved.get(id) }] : [] };
+    saved.set(id, JSON.parse(params[1] as string));
+    return { rows: [] };
+  } } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  registerDashboardShortcutsRoutes(app, pool, (req, res, next) => {
+    const id = req.header("x-test-user");
+    if (!id) return res.sendStatus(401);
+    req.user = { id } as Express.User;
+    next();
+  });
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await once(server, "listening");
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const url = `http://127.0.0.1:${address.port}/api/dashboard/layout`;
+    const get = async (id: string) => (await fetch(url, { headers: { "x-test-user": id } })).json();
+    const put = (layout: unknown, id?: string) => fetch(url, { method: "PUT", headers: { "content-type": "application/json", ...(id ? { "x-test-user": id } : {}) }, body: JSON.stringify({ layout, userId: "other" }) });
+    assert.equal((await fetch(url)).status, 401);
+    assert.equal((await put(DEFAULT_DASHBOARD_LAYOUT)).status, 401);
+    assert.equal((await put([], "a")).status, 400);
+    const layout = [...DEFAULT_DASHBOARD_LAYOUT].reverse().map(block => ({ ...block, hidden: block.id === "saldo", width: "half" }));
+    assert.equal((await put(layout, "a")).status, 200);
+    assert.deepEqual(await get("a"), { layout });
+    assert.deepEqual(await get("b"), { layout: DEFAULT_DASHBOARD_LAYOUT });
+  } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
+});
