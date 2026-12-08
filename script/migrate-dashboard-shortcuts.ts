@@ -20,6 +20,8 @@ if (process.env.VERCEL_ENV === "production") {
     await pool.query(appearanceMigration);
     const blueDefaultMigration = await readFile(new URL("../migrations/0055_restore_blue_appearance_default.sql", import.meta.url), "utf8");
     await pool.query(blueDefaultMigration);
+    const layoutMigration = await readFile(new URL("../migrations/0056_user_dashboard_layout.sql", import.meta.url), "utf8");
+    await pool.query(layoutMigration);
     console.log("[migrate] preferências, grupos e aparência prontos");
   } finally {
     await pool.end();
