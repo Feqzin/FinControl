@@ -84,9 +84,13 @@ test("organização exige sessão, valida blocos e persiste por conta", async ()
     assert.equal((await fetch(url)).status, 401);
     assert.equal((await put(DEFAULT_DASHBOARD_LAYOUT)).status, 401);
     assert.equal((await put([], "a")).status, 400);
-    const layout = [...DEFAULT_DASHBOARD_LAYOUT].reverse().map(block => ({ ...block, hidden: block.id === "saldo", width: "half" }));
+    const layout = [...DEFAULT_DASHBOARD_LAYOUT].reverse().map(block => ({ ...block, hidden: block.id === "saldo", width: 37.4, height: 319 }));
     assert.equal((await put(layout, "a")).status, 200);
     assert.deepEqual(await get("a"), { layout });
+    assert.equal((await put(layout.map((block, index) => index ? block : { ...block, height: 9999 }), "a")).status, 400);
+    assert.deepEqual(await get("a"), { layout });
     assert.deepEqual(await get("b"), { layout: DEFAULT_DASHBOARD_LAYOUT });
+    saved.set("legacy", DEFAULT_DASHBOARD_LAYOUT.map(block => ({ id: block.id, hidden: block.hidden, width: block.width === 100 ? "full" : "half" })));
+    assert.deepEqual(await get("legacy"), { layout: DEFAULT_DASHBOARD_LAYOUT });
   } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
 });
