@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type PointerEvent, type CSSProperties } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Check, GripHorizontal, Maximize2, Minimize2, Pencil, Plus, RotateCcw, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, GripHorizontal, Maximize2, Pencil, Plus, RotateCcw, X } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { DASHBOARD_BLOCKS, DEFAULT_DASHBOARD_LAYOUT, isDashboardLayout, moveDashboardBlock, type DashboardBlockId, type DashboardLayout } from "@shared/dashboard-layout";
+import { DASHBOARD_BLOCKS, DEFAULT_DASHBOARD_LAYOUT, normalizeDashboardLayout, moveDashboardBlock, dashboardBlockBasis, resizeDashboardBlock, type ResizeAxis, type DashboardBlockId, type DashboardLayout } from "@shared/dashboard-layout";
 
 export function useDashboardLayout(enabled = true) {
   const { user } = useAuth();
@@ -20,8 +20,9 @@ export function useDashboardLayout(enabled = true) {
       const response = await fetch("/api/dashboard/layout", { credentials: "include", signal });
       if (!response.ok) throw new Error("Não foi possível carregar sua organização.");
       const data = await response.json();
-      if (!isDashboardLayout(data.layout)) throw new Error("Organização inválida.");
-      return data.layout;
+      const layout = normalizeDashboardLayout(data.layout);
+      if (!layout) throw new Error("Organização inválida.");
+      return layout;
     },
   });
   const save = useMutation({
@@ -62,22 +63,133 @@ export function DashboardLayoutButton({ editor }: { editor: Controller }) {
   </Button>;
 }
 
+type SizePreview = { id: DashboardBlockId; width: number; height: number | null };
+type ResizeGesture = { id: DashboardBlockId; pointer: number; x: number; y: number; width: number; height: number; savedHeight: number | null; canvas: number; axis: ResizeAxis };
+type DragGesture = { id: DashboardBlockId; pointer: number; x: number; y: number; over: DashboardBlockId | null; ghost: HTMLElement };
+
 export function DashboardLayoutGrid({ editor, blocks }: { editor: Controller; blocks: Record<DashboardBlockId, ReactNode> }) {
   const grid = useRef<HTMLDivElement>(null);
-  const [drag, setDrag] = useState<{ id: DashboardBlockId; over: DashboardBlockId | null } | null>(null);
-  const resize = useRef<{ id: DashboardBlockId; x: number; width: number } | null>(null);
+  const measurement = useRef<HTMLOutputElement>(null);
+  const resize = useRef<ResizeGesture | null>(null);
+  const drag = useRef<DragGesture | null>(null);
+  const frame = useRef<number | null>(null);
+  const pendingPreview = useRef<SizePreview | null>(null);
+  const [preview, setPreview] = useState<SizePreview | null>(null);
+  const [dragView, setDragView] = useState<{ id: DashboardBlockId; over: DashboardBlockId | null } | null>(null);
   const changeBlock = (id: DashboardBlockId, change: Partial<DashboardLayout[number]>) => editor.update(editor.layout.map(block => block.id === id ? { ...block, ...change } : block));
   const atPointer = (event: PointerEvent) => document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-dashboard-block]")?.dataset.dashboardBlock as DashboardBlockId | undefined;
+  const stopGestures = () => {
+    if (frame.current !== null) cancelAnimationFrame(frame.current);
+    frame.current = null;
+    resize.current = null;
+    pendingPreview.current = null;
+    drag.current?.ghost.remove();
+    drag.current = null;
+  };
+  useEffect(() => () => stopGestures(), []);
+  useEffect(() => {
+    if (!editor.editing) { stopGestures(); setPreview(null); setDragView(null); }
+  }, [editor.editing]);
+  useLayoutEffect(() => {
+    if (!preview || !measurement.current) return;
+    const node = grid.current?.querySelector<HTMLElement>(`[data-dashboard-block="${preview.id}"]`);
+    if (node) {
+      const rect = node.getBoundingClientRect();
+      measurement.current.textContent = `${Math.round(rect.width)} × ${Math.round(rect.height)} px`;
+    }
+  }, [preview]);
+  const cancelGesture = () => { stopGestures(); setPreview(null); setDragView(null); };
   const move = (id: DashboardBlockId, delta: number) => {
     const visible = editor.layout.filter(block => !block.hidden);
     const target = visible[visible.findIndex(block => block.id === id) + delta];
     if (target) editor.update(moveDashboardBlock(editor.layout, id, target.id));
   };
+  const startDrag = (id: DashboardBlockId, event: PointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0 || editor.saving) return;
+    const node = event.currentTarget.closest<HTMLElement>("[data-dashboard-block]");
+    if (!node) return;
+    stopGestures();
+    setPreview(null);
+    event.currentTarget.focus({ preventScroll: true });
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const rect = node.getBoundingClientRect();
+    const ghost = node.cloneNode(true) as HTMLElement;
+    ghost.removeAttribute("id");
+    ghost.removeAttribute("data-dashboard-block");
+    ghost.querySelectorAll("[id]").forEach(item => item.removeAttribute("id"));
+    ghost.setAttribute("aria-hidden", "true");
+    ghost.inert = true;
+    Object.assign(ghost.style, { position: "fixed", left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px`, maxHeight: "60vh", minWidth: "0", flexBasis: "auto", pointerEvents: "none", zIndex: "250", opacity: "0.9", overflow: "hidden", background: "hsl(var(--card))", boxShadow: "0 20px 60px rgb(0 0 0 / .2)", transform: "translate3d(0, 0, 0)", willChange: "transform" });
+    document.body.appendChild(ghost);
+    drag.current = { id, pointer: event.pointerId, x: event.clientX, y: event.clientY, over: null, ghost };
+    setDragView({ id, over: null });
+  };
+  const dragMove = (event: PointerEvent<HTMLButtonElement>) => {
+    const current = drag.current;
+    if (!current || current.pointer !== event.pointerId) return;
+    current.ghost.style.transform = `translate3d(${event.clientX - current.x}px, ${event.clientY - current.y}px, 0)`;
+    const over = atPointer(event) ?? null;
+    if (over !== current.over) { current.over = over; setDragView({ id: current.id, over }); }
+  };
+  const endDrag = (event: PointerEvent<HTMLButtonElement>) => {
+    const current = drag.current;
+    const target = atPointer(event);
+    if (current && current.pointer === event.pointerId && target) editor.update(moveDashboardBlock(editor.layout, current.id, target));
+    cancelGesture();
+  };
+  const sizeAt = (event: PointerEvent, gesture: ResizeGesture): SizePreview => {
+    const size = resizeDashboardBlock(gesture, { x: event.clientX - gesture.x, y: event.clientY - gesture.y }, gesture.canvas, gesture.axis);
+    return { id: gesture.id, width: size.width, height: gesture.axis === "x" ? gesture.savedHeight : size.height };
+  };
+  const startResize = (id: DashboardBlockId, axis: ResizeAxis, event: PointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0 || !grid.current || editor.saving) return;
+    const node = event.currentTarget.closest<HTMLElement>("[data-dashboard-block]");
+    const block = editor.layout.find(item => item.id === id);
+    if (!node || !block) return;
+    stopGestures();
+    setDragView(null);
+    event.currentTarget.focus({ preventScroll: true });
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const rect = node.getBoundingClientRect();
+    resize.current = { id, pointer: event.pointerId, axis, x: event.clientX, y: event.clientY, width: rect.width, height: rect.height, savedHeight: block.height, canvas: grid.current.getBoundingClientRect().width };
+    setPreview({ id, width: block.width, height: block.height });
+  };
+  const resizeMove = (event: PointerEvent<HTMLButtonElement>) => {
+    if (!resize.current || resize.current.pointer !== event.pointerId) return;
+    pendingPreview.current = sizeAt(event, resize.current);
+    if (frame.current === null) frame.current = requestAnimationFrame(() => {
+      frame.current = null;
+      setPreview(pendingPreview.current);
+    });
+  };
+  const endResize = (event: PointerEvent<HTMLButtonElement>) => {
+    const current = resize.current;
+    if (current && current.pointer === event.pointerId && (Math.abs(event.clientX - current.x) > 1 || Math.abs(event.clientY - current.y) > 1)) {
+      const size = sizeAt(event, current);
+      changeBlock(current.id, { width: size.width, height: size.height });
+    }
+    cancelGesture();
+  };
+  const resizeKey = (id: DashboardBlockId, axis: ResizeAxis, event: React.KeyboardEvent<HTMLButtonElement>) => {
+    const step = event.shiftKey ? 40 : 10;
+    const x = event.key === "ArrowRight" ? step : event.key === "ArrowLeft" ? -step : 0;
+    const y = event.key === "ArrowDown" ? step : event.key === "ArrowUp" ? -step : 0;
+    if (!(x || y) || !grid.current) return;
+    event.preventDefault();
+    const node = event.currentTarget.closest<HTMLElement>("[data-dashboard-block]");
+    const block = editor.layout.find(item => item.id === id);
+    if (!node || !block) return;
+    const rect = node.getBoundingClientRect();
+    const size = resizeDashboardBlock(rect, { x, y }, grid.current.getBoundingClientRect().width, axis);
+    changeBlock(id, { width: size.width, height: axis === "x" ? block.height : size.height });
+  };
   const visible = editor.layout.filter(block => !block.hidden);
   const hidden = editor.layout.filter(block => block.hidden);
-  return <div className="space-y-3">
+  return <div className="space-y-3" onKeyDown={event => { if (event.key === "Escape" && (resize.current || drag.current)) { event.preventDefault(); cancelGesture(); } }}>
     {editor.editing && <div className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/20 bg-primary/5 p-3">
-      <p className="mr-auto text-sm text-muted-foreground">Arraste pela alça para mover. Ajuste a largura pelo canto inferior ou pelos botões.</p>
+      <p className="mr-auto text-sm text-muted-foreground">Mova pela alça. Arraste as bordas ou o canto para ajustar largura e altura livremente.</p>
       <Popover><PopoverTrigger asChild><Button type="button" variant="outline" size="sm" disabled={editor.saving || !hidden.length}><Plus className="h-4 w-4" />Áreas ocultas ({hidden.length})</Button></PopoverTrigger>
         <PopoverContent align="end" className="w-64 p-2">{hidden.map(block => <Button type="button" key={block.id} variant="ghost" className="w-full justify-start" onClick={() => changeBlock(block.id, { hidden: false })}>{DASHBOARD_BLOCKS.find(item => item.id === block.id)?.title}</Button>)}</PopoverContent>
       </Popover>
@@ -86,31 +198,36 @@ export function DashboardLayoutGrid({ editor, blocks }: { editor: Controller; bl
     </div>}
     {editor.editing && editor.error && <p role="alert" className="text-sm text-destructive">{editor.error}</p>}
     {!visible.length && <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">As áreas estão ocultas. Use Personalizar para adicioná-las novamente.</p>}
-    <div ref={grid} className="grid grid-cols-1 gap-4 md:grid-cols-2" aria-label="Áreas do painel">
+    <div ref={grid} className="dashboard-layout-canvas" aria-label="Áreas do painel">
       {visible.map((block, index) => {
-        const title = DASHBOARD_BLOCKS.find(item => item.id === block.id)!.title;
-        return <section key={block.id} data-dashboard-block={block.id} aria-label={title}
-          className={`relative flex min-w-0 flex-col ${block.width === "full" ? "md:col-span-2" : ""} ${editor.editing ? "rounded-2xl border border-dashed border-primary/40 p-2" : ""} ${drag?.id === block.id ? "opacity-50" : ""} ${drag && drag.over === block.id && drag.id !== block.id ? "ring-2 ring-primary" : ""}`}>
-          {editor.editing && <div className="mb-2 flex items-center gap-1">
+        const definition = DASHBOARD_BLOCKS.find(item => item.id === block.id)!;
+        const title = definition.title;
+        const size = preview?.id === block.id ? preview : block;
+        const style = { "--dashboard-block-basis": dashboardBlockBasis(size.width), "--dashboard-block-height": size.height === null ? "auto" : `${size.height}px` } as CSSProperties;
+        return <section key={block.id} data-dashboard-block={block.id} aria-label={title} style={style}
+          className={`dashboard-layout-block relative flex min-w-0 flex-col ${editor.editing ? "rounded-2xl border border-dashed border-primary/40 p-2" : ""} ${dragView?.id === block.id ? "opacity-30" : ""} ${dragView && dragView.over === block.id && dragView.id !== block.id ? "ring-2 ring-primary" : ""} ${preview?.id === block.id ? "ring-2 ring-primary shadow-lg" : ""}`}>
+          {editor.editing && <div className="mb-2 flex shrink-0 items-center gap-1">
             <button type="button" disabled={editor.saving} className="flex min-h-10 min-w-10 cursor-grab touch-none items-center justify-center rounded-lg text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
               aria-label={`Arrastar ${title}. Use as setas para mover.`}
               onKeyDown={event => { if (["ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight"].includes(event.key)) { event.preventDefault(); move(block.id, event.key === "ArrowUp" || event.key === "ArrowLeft" ? -1 : 1); } }}
-              onPointerDown={event => { if (event.button !== 0) return; event.currentTarget.setPointerCapture(event.pointerId); setDrag({ id: block.id, over: null }); }}
-              onPointerMove={event => { if (drag) setDrag({ ...drag, over: atPointer(event) ?? null }); }}
-              onPointerUp={event => { const target = atPointer(event); if (drag && target) editor.update(moveDashboardBlock(editor.layout, drag.id, target)); setDrag(null); }}
-              onPointerCancel={() => setDrag(null)}><GripHorizontal className="h-5 w-5" /></button>
+              onPointerDown={event => startDrag(block.id, event)} onPointerMove={dragMove} onPointerUp={endDrag} onPointerCancel={cancelGesture} onLostPointerCapture={cancelGesture}><GripHorizontal className="h-5 w-5" /></button>
             <span className="mr-auto truncate text-xs font-medium">{title}</span>
             <Button type="button" size="icon" variant="ghost" aria-label={`Mover ${title} para antes`} disabled={editor.saving || index === 0} onClick={() => move(block.id, -1)}><ArrowUp className="h-4 w-4" /></Button>
             <Button type="button" size="icon" variant="ghost" aria-label={`Mover ${title} para depois`} disabled={editor.saving || index === visible.length - 1} onClick={() => move(block.id, 1)}><ArrowDown className="h-4 w-4" /></Button>
-            <Button type="button" size="icon" variant="ghost" className="hidden md:inline-flex" disabled={editor.saving} title={block.width === "full" ? "Usar meia largura" : "Usar largura inteira"} aria-label={`${title}: ${block.width === "full" ? "usar meia largura" : "usar largura inteira"}`} onClick={() => changeBlock(block.id, { width: block.width === "full" ? "half" : "full" })}>{block.width === "full" ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}</Button>
+            <Button type="button" size="icon" variant="ghost" className="hidden md:inline-flex" disabled={editor.saving} title="Restaurar tamanho automático" aria-label={`${title}: restaurar tamanho automático`} onClick={() => changeBlock(block.id, { width: definition.width, height: null })}><RotateCcw className="h-4 w-4" /></Button>
             <Button type="button" size="icon" variant="ghost" className="text-muted-foreground hover:text-destructive" disabled={editor.saving} aria-label={`Ocultar ${title}`} onClick={() => changeBlock(block.id, { hidden: true })}><X className="h-4 w-4" /></Button>
           </div>}
-          <div className="min-w-0 flex-1 [&>*]:h-full" ref={node => { if (node) node.inert = editor.editing && block.id !== "atalhos"; }}>{blocks[block.id]}</div>
-          {editor.editing && <button type="button" disabled={editor.saving} className="absolute bottom-1 right-1 hidden h-7 w-7 touch-none cursor-ew-resize items-center justify-center rounded bg-card text-primary focus-visible:ring-2 focus-visible:ring-ring md:flex" aria-label={`Redimensionar ${title}. Pressione para alternar a largura.`} title="Arraste para ajustar a largura"
-            onPointerDown={event => { if (event.button !== 0 || !grid.current) return; event.currentTarget.setPointerCapture(event.pointerId); resize.current = { id: block.id, x: event.clientX, width: event.currentTarget.parentElement!.getBoundingClientRect().width }; }}
-            onPointerUp={event => { const current = resize.current; if (current && grid.current && Math.abs(event.clientX - current.x) > 16) changeBlock(current.id, { width: current.width + event.clientX - current.x > grid.current.getBoundingClientRect().width * 0.75 ? "full" : "half" }); resize.current = null; }}
-            onPointerCancel={() => { resize.current = null; }}
-            onClick={event => { if (event.detail === 0) changeBlock(block.id, { width: block.width === "full" ? "half" : "full" }); }}><Maximize2 className="h-3 w-3" /></button>}
+          <div className={`min-h-0 min-w-0 flex-1 rounded-2xl [&>*]:min-h-full ${size.height === null ? "" : "overflow-auto"}`} ref={node => { if (node) node.inert = editor.editing && block.id !== "atalhos"; }}>{blocks[block.id]}</div>
+          {editor.editing && <>
+            {(["x", "y", "both"] as const).map(axis => <button key={axis} type="button" disabled={editor.saving} style={{ minHeight: 0 }}
+              className={`absolute z-20 hidden touch-none items-center justify-center rounded bg-card text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:flex ${axis === "x" ? "-right-1 top-1/2 h-10 w-3 -translate-y-1/2 cursor-ew-resize" : axis === "y" ? "-bottom-1 left-1/2 h-3 w-10 -translate-x-1/2 cursor-ns-resize" : "bottom-0 right-0 h-8 w-8 cursor-nwse-resize"}`}
+              aria-label={`Redimensionar ${axis === "x" ? "largura" : axis === "y" ? "altura" : "largura e altura"} de ${title}. Use as setas; Shift acelera.`}
+              title={axis === "x" ? "Arraste para ajustar a largura" : axis === "y" ? "Arraste para ajustar a altura" : "Arraste para ajustar largura e altura"}
+              onPointerDown={event => startResize(block.id, axis, event)} onPointerMove={resizeMove} onPointerUp={endResize} onPointerCancel={cancelGesture} onLostPointerCapture={cancelGesture} onKeyDown={event => resizeKey(block.id, axis, event)}>
+              {axis === "both" ? <Maximize2 className="h-4 w-4" /> : <span className={axis === "x" ? "h-6 w-1 rounded bg-primary/60" : "h-1 w-6 rounded bg-primary/60"} />}
+            </button>)}
+          </>}
+          {preview?.id === block.id && <output ref={measurement} className="pointer-events-none absolute bottom-2 left-3 z-30 rounded-md bg-primary px-2 py-1 text-xs font-medium tabular-nums text-primary-foreground shadow" aria-live="off" />}
         </section>;
       })}
     </div>
