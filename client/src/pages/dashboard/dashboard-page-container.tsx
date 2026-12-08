@@ -950,9 +950,9 @@ export default function Dashboard() {
               className="essential-surface cursor-pointer select-none text-card-foreground transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
               data-testid="essencial-hero"
             >
-              <CardContent className="grid gap-6 p-5 sm:p-7 lg:grid-cols-[1.15fr_1fr] lg:items-center">
+              <CardContent className="dashboard-balance-content grid gap-6 p-5 sm:p-7">
                 <div><p className="mb-3 text-sm text-muted-foreground">{balanceView.title}</p>
-                <p className={`essential-amount break-words text-[clamp(2.25rem,6vw,4.25rem)] font-semibold leading-tight ${balanceView.value < 0 ? "text-red-600 dark:text-red-400" : ""}`}>{maskValue(formatCurrencyBRL(balanceView.value), visible)}</p><p className="mt-3 text-xs text-muted-foreground">Toque no resumo para alternar a visão.</p></div>
+                <p className={`essential-amount dashboard-balance-amount break-words font-semibold leading-tight ${balanceView.value < 0 ? "text-red-600 dark:text-red-400" : ""}`}>{maskValue(formatCurrencyBRL(balanceView.value), visible)}</p><p className="mt-3 text-xs text-muted-foreground">Toque no resumo para alternar a visão.</p></div>
                 <div className="space-y-1 rounded-2xl bg-primary/[0.06] p-4 sm:p-5">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 py-3">
                     <p className="text-sm text-muted-foreground">{balanceView.primaryLabel}</p>
