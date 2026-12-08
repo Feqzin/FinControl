@@ -15,9 +15,10 @@ const icons: Record<string, typeof Users> = {
   "/simulador": Calculator, "/relatorios": BarChart3,
 };
 
-export function DashboardQuickActions({ onNavigate }: { onNavigate: (url: string) => void }) {
+export function DashboardQuickActions({ onNavigate, editing: externalEditing }: { onNavigate: (url: string) => void; editing?: boolean }) {
   const { prefs, setDashboardQuickActions, isEssentialMode } = useUIPreferences();
-  const [editing, setEditing] = useState(false);
+  const [localEditing, setEditing] = useState(false);
+  const editing = externalEditing ?? localEditing;
   const [drag, setDrag] = useState<{ url: string; x: number; y: number; overUrl: string | null } | null>(null);
 
   const targetAt = (event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -57,9 +58,9 @@ export function DashboardQuickActions({ onNavigate }: { onNavigate: (url: string
   };
 
   return (
-    <section aria-label="Atalhos do painel" data-testid="essencial-atalhos-uteis" onKeyDown={event => { if (event.key === "Escape") { setEditing(false); setDrag(null); } }}>
-      <div className="mb-2 flex min-h-9 flex-wrap items-center justify-end gap-2">
-        {editing && <p className="mr-auto text-xs text-muted-foreground">Arraste pelo ícone para organizar os atalhos.</p>}
+    <section aria-label="Atalhos do painel" data-testid="essencial-atalhos-uteis" onKeyDown={event => { if (event.key === "Escape" && externalEditing === undefined) { setEditing(false); setDrag(null); } }}>
+      {(externalEditing === undefined || editing) && <div className="mb-2 flex min-h-9 flex-wrap items-center justify-end gap-2">
+        {editing && <p className="mr-auto text-xs text-muted-foreground">Arraste pelo ícone para organizar os atalhos.{externalEditing !== undefined && " Os atalhos são salvos automaticamente."}</p>}
         {editing && <Popover>
           <PopoverTrigger asChild><Button type="button" variant="outline" size="sm" className="rounded-xl" disabled={prefs.dashboardQuickActions.length >= MAX_DASHBOARD_SHORTCUTS}><Plus className="mr-1 h-4 w-4" />Adicionar atalho</Button></PopoverTrigger>
           <PopoverContent align="end" className="max-h-[60dvh] w-64 overflow-y-auto rounded-xl p-2">
@@ -67,11 +68,11 @@ export function DashboardQuickActions({ onNavigate }: { onNavigate: (url: string
             {DASHBOARD_SHORTCUT_OPTIONS.filter(option => !prefs.dashboardQuickActions.includes(option.url)).map(option => <Button key={option.url} type="button" variant="ghost" className="w-full justify-start" disabled={prefs.dashboardQuickActions.length >= MAX_DASHBOARD_SHORTCUTS} onClick={() => setDashboardQuickActions([...prefs.dashboardQuickActions, option.url])}>{option.title}</Button>)}
           </PopoverContent>
         </Popover>}
-        <Button type="button" variant={editing ? "outline" : "ghost"} size={editing ? "sm" : "icon"} className="rounded-xl" data-testid="button-customize-quick-actions" aria-label={editing ? "Concluir edição dos atalhos" : "Editar atalhos"} title={editing ? "Concluir edição" : "Editar atalhos"} aria-pressed={editing} onClick={() => { setEditing(value => !value); setDrag(null); }}>
+        {externalEditing === undefined && <Button type="button" variant={editing ? "outline" : "ghost"} size={editing ? "sm" : "icon"} className="rounded-xl" data-testid="button-customize-quick-actions" aria-label={editing ? "Concluir edição dos atalhos" : "Editar atalhos"} title={editing ? "Concluir edição" : "Editar atalhos"} aria-pressed={editing} onClick={() => { setEditing(value => !value); setDrag(null); }}>
           {editing ? <><Check className="mr-1 h-4 w-4" />Concluir</> : <Pencil className="h-4 w-4" aria-hidden="true" />}
-        </Button>
-      </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        </Button>}
+      </div>}
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-3">
         {prefs.dashboardQuickActions.map((url) => {
           const action = DASHBOARD_SHORTCUT_OPTIONS.find((item) => item.url === url);
           if (!action) return null;
