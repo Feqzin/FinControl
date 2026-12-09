@@ -7,7 +7,7 @@ import { ProjectedServicesNotice } from "@/components/cartoes/ProjectedServicesN
 import { BrandIconDisplay } from "@/lib/brand-icons";
 import { getCompraReembolsoVisualStatus } from "@/lib/cartao-reembolso-status";
 import type { Cartao, CompraCartao, ParcelaCompra, Servico } from "@shared/schema";
-import { Eye, List, Pencil, Plus, Trash2, Repeat2 } from "lucide-react";
+import { Eye, List, Pencil, Plus, Trash2, Repeat2, ShoppingBag } from "lucide-react";
 import { getNextInvoiceDate } from "@/pages/cartoes/cartoes.utils";
 import type { PurchaseIconMatchResult } from "@/lib/purchase-icon-matching";
 
@@ -188,7 +188,7 @@ export function CartoesMobileTabs({
                         const reembolsoStatus = getCompraReembolsoVisualStatus(compra, compraParcelas);
                         return (
                           <div key={compra.id} className="px-4 py-4"><div className="flex items-start gap-3">
-                            {compra.iconeId || iconSuggestion.shouldAutoApply ? <BrandIconDisplay name={compra.descricao} iconeId={compra.iconeId ?? iconSuggestion.iconId ?? undefined} size="sm" /> : <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><Repeat2 className="h-5 w-5" aria-hidden="true" /></span>}
+                            {compra.iconeId || iconSuggestion.shouldAutoApply ? <BrandIconDisplay name={compra.descricao} iconeId={compra.iconeId ?? iconSuggestion.iconId ?? undefined} size="sm" /> : <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">{Number(compra.parcelas) > 1 ? <Repeat2 className="h-5 w-5" aria-hidden="true" /> : <ShoppingBag className="h-5 w-5" aria-hidden="true" />}</span>}
                             <div className="min-w-0 flex-1">
                               <p className="text-sm font-medium break-words">{compra.descricao}</p>
 
