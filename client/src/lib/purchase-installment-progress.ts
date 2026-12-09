@@ -37,7 +37,7 @@ export function getPurchaseInstallmentProgress(compra: CompraCartao, parcelas: P
     current, total, countLabel, percent: current / total * 100,
     futureCount: futureNumbers.length, futureAmount: futureCents / 100,
     installmentAmount: selected.length ? selected.reduce((sum, row) => sum + cents(row.valor), 0) / 100 : cents(compra.valorParcela) / 100,
-    amountSuffix: selected.length > 1 ? "nesta fatura" : "/mês",
+    amountSuffix: total === 1 ? "à vista" : selected.length > 1 ? "nesta fatura" : "/mês",
     endLabel: end === null ? null : `${months[((end % 12) + 12) % 12]}/${String(Math.floor(end / 12)).slice(-2)}`,
   };
 }
