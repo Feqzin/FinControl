@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type PointerEvent, type CSSProperties } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Check, GripHorizontal, Maximize2, Pencil, Plus, RotateCcw, X } from "lucide-react";
+import { Check, GripHorizontal, Maximize2, Pencil, Plus, RotateCcw, X } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -235,7 +235,7 @@ export function DashboardLayoutGrid({ editor, blocks }: { editor: Controller; bl
     {editor.editing && editor.error && <p role="alert" className="text-sm text-destructive">{editor.error}</p>}
     {!visible.length && <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">As áreas estão ocultas. Use Personalizar para adicioná-las novamente.</p>}
     <div ref={grid} className="dashboard-layout-canvas" aria-label="Áreas do painel">
-      {visible.map((block, index) => {
+      {visible.map((block) => {
         const definition = DASHBOARD_BLOCKS.find(item => item.id === block.id)!;
         const title = definition.title;
         const rawSize = preview?.id === block.id ? preview : block;
@@ -250,8 +250,6 @@ export function DashboardLayoutGrid({ editor, blocks }: { editor: Controller; bl
               onKeyDown={event => { if (["ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight"].includes(event.key)) { event.preventDefault(); move(block.id, event.key === "ArrowUp" || event.key === "ArrowLeft" ? -1 : 1); } }}
               onPointerDown={event => startDrag(block.id, event)} onPointerMove={dragMove} onPointerUp={endDrag} onPointerCancel={cancelGesture} onLostPointerCapture={cancelGesture}><GripHorizontal className="h-5 w-5" /></button>
             <span className="mr-auto truncate text-xs font-medium">{title}</span>
-            <Button type="button" size="icon" variant="ghost" aria-label={`Mover ${title} para antes`} disabled={editor.saving || index === 0} onClick={() => move(block.id, -1)}><ArrowUp className="h-4 w-4" /></Button>
-            <Button type="button" size="icon" variant="ghost" aria-label={`Mover ${title} para depois`} disabled={editor.saving || index === visible.length - 1} onClick={() => move(block.id, 1)}><ArrowDown className="h-4 w-4" /></Button>
             <Button type="button" size="icon" variant="ghost" className="hidden md:inline-flex" disabled={editor.saving} title="Restaurar tamanho automático" aria-label={`${title}: restaurar tamanho automático`} onClick={() => changeBlock(block.id, { width: definition.width, height: null })}><RotateCcw className="h-4 w-4" /></Button>
             <Button type="button" size="icon" variant="ghost" className="text-muted-foreground hover:text-destructive" disabled={editor.saving} aria-label={`Ocultar ${title}`} onClick={() => changeBlock(block.id, { hidden: true })}><X className="h-4 w-4" /></Button>
           </div>}
