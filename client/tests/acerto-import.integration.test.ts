@@ -21,7 +21,7 @@ dbTest('acerto: isolation, stale preview, atomic confirmation, repeat import and
   const backup={app:'acerto-de-contas',versao:1,dados:{people:[{id:'mae',name:'Mãe'}],entries:[{id:'e1',person:'mae',desc:'Tablet teste',card:'Itaú',amount:100,month:'2026-06',kind:'avista'}],payments:[{id:'p1',person:'mae',date:'2026-07-01',month:'2026-06',amount:100}]}};
   const body={backup,sourcePersonId:'mae',personId:person,monthOffset:1};
   assert.equal((await call('preview',body)).status,401);
-  assert.equal((await call('preview',{...body,userId:owner},other)).status,400); // other has no card
+  assert.equal((await call('preview',{...body,userId:owner},other)).status,404);
   const first=await call('preview',body,owner);assert.equal(first.status,200);assert.equal(first.body.rows[0].state,'ready');
   assert.equal((await call('confirm',{importId:first.body.importId,sourceIds:['e1']},other)).status,404);
   await pool.query("UPDATE parcelas_compra SET status_pessoa='pago' WHERE id=$1",[part]);
