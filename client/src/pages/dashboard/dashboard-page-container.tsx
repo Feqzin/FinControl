@@ -969,6 +969,7 @@ export default function Dashboard() {
         )),
           atalhos: <DashboardQuickActions onNavigate={setLocation} editing={layoutEditor.editing}
             sizes={layoutEditor.layout.find(block => block.id === "atalhos")?.shortcutSizes}
+            onEqualSizes={(urls, size) => layoutEditor.update(layoutEditor.layout.map(block => block.id === "atalhos" ? { ...block, shortcutSizes: { ...block.shortcutSizes, ...Object.fromEntries(urls.map(url => [url, size])) } } : block))}
             onSizeChange={(url, size) => layoutEditor.update(layoutEditor.layout.map(block => block.id === "atalhos" ? { ...block, shortcutSizes: { ...block.shortcutSizes, [url]: size } } : block))} />,
           proxima: (<Card className="essential-surface flex flex-col" data-testid="essencial-proxima-conta">
             <CardHeader className="pb-2">
