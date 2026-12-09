@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_DASHBOARD_LAYOUT, isDashboardLayout, normalizeDashboardLayout, resizeDashboardBlock, moveDashboardBlock } from "../../shared/dashboard-layout";
+import { DEFAULT_DASHBOARD_LAYOUT, isDashboardLayout, isDashboardShortcutSizes, normalizeDashboardLayout, resizeDashboardBlock, moveDashboardBlock } from "../../shared/dashboard-layout";
 
 test("layout aceita ordem, larguras e visibilidade sem perder blocos", () => {
   assert.ok(isDashboardLayout(DEFAULT_DASHBOARD_LAYOUT));
@@ -53,4 +53,24 @@ test("largura inválida, altura excessiva e valores não finitos são rejeitados
   for (const change of [{ width: NaN }, { width: Infinity }, { width: 0 }, { width: 101 }, { height: 119 }, { height: 2001 }, { height: Infinity }]) {
     assert.equal(isDashboardLayout(DEFAULT_DASHBOARD_LAYOUT.map((block, index) => index ? block : { ...block, ...change })), false);
   }
+});
+
+
+test("dimensões individuais dos atalhos aceitam somente destinos e medidas válidos", () => {
+  const sizes = { "/pessoas": { width: 41.23, height: 170 }, "/renda": { width: 27.5, height: 95 } };
+  assert.ok(isDashboardShortcutSizes(sizes));
+  const layout = DEFAULT_DASHBOARD_LAYOUT.map(block => block.id === "atalhos" ? { ...block, shortcutSizes: sizes } : block);
+  assert.ok(isDashboardLayout(layout));
+  assert.deepEqual(normalizeDashboardLayout(layout), layout);
+  for (const value of [{ "/admin": { width: 30, height: 120 } }, { "/pessoas": { width: 30, height: 87 } }, { "/pessoas": { width: 101, height: 120 } }, { "/pessoas": { width: 30, height: 801 } }, []]) assert.equal(isDashboardShortcutSizes(value), false);
+  const tiny = resizeDashboardBlock({ width: 400, height: 112 }, { x: -900, y: -900 }, 1200, "both", { minWidth: 148, minHeight: 88, maxHeight: 800, gap: 12 });
+  assert.equal(tiny.height, 88);
+  assert.equal(tiny.widthPx, 148);
+});
+
+test("altura antiga do agrupador não corta atalhos independentes", () => {
+  const layout = DEFAULT_DASHBOARD_LAYOUT.map(block => block.id === "atalhos" ? { ...block, height: 120, shortcutSizes: { "/servicos": { width: 50, height: 300 } } } : block);
+  const normalized = normalizeDashboardLayout(layout);
+  assert.equal(normalized?.find(block => block.id === "atalhos")?.height, null);
+  assert.equal(normalized?.find(block => block.id === "atalhos")?.shortcutSizes?.["/servicos"].height, 300);
 });

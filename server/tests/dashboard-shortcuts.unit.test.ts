@@ -84,12 +84,18 @@ test("organização exige sessão, valida blocos e persiste por conta", async ()
     assert.equal((await fetch(url)).status, 401);
     assert.equal((await put(DEFAULT_DASHBOARD_LAYOUT)).status, 401);
     assert.equal((await put([], "a")).status, 400);
-    const layout = [...DEFAULT_DASHBOARD_LAYOUT].reverse().map(block => ({ ...block, hidden: block.id === "saldo", width: 37.4, height: 319 }));
+    const layout = [...DEFAULT_DASHBOARD_LAYOUT].reverse().map(block => ({ ...block, hidden: block.id === "saldo", width: 37.4, height: block.id === "atalhos" ? null : 319 }));
     assert.equal((await put(layout, "a")).status, 200);
     assert.deepEqual(await get("a"), { layout });
     assert.equal((await put(layout.map((block, index) => index ? block : { ...block, height: 9999 }), "a")).status, 400);
     assert.deepEqual(await get("a"), { layout });
     assert.deepEqual(await get("b"), { layout: DEFAULT_DASHBOARD_LAYOUT });
+    const custom = layout.map(block => block.id === "atalhos" ? { ...block, shortcutSizes: { "/pessoas": { width: 41.25, height: 170 }, "/renda": { width: 27.5, height: 95 } } } : block);
+    assert.equal((await put(custom, "a")).status, 200);
+    assert.deepEqual(await get("a"), { layout: custom });
+    assert.deepEqual(await get("b"), { layout: DEFAULT_DASHBOARD_LAYOUT });
+    assert.equal((await put(custom.map(block => block.id === "atalhos" ? { ...block, shortcutSizes: { "/unknown": { width: 30, height: 120 } } } : block), "a")).status, 400);
+
     saved.set("legacy", DEFAULT_DASHBOARD_LAYOUT.map(block => ({ id: block.id, hidden: block.hidden, width: block.width === 100 ? "full" : "half" })));
     assert.deepEqual(await get("legacy"), { layout: DEFAULT_DASHBOARD_LAYOUT });
   } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
