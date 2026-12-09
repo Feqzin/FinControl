@@ -563,3 +563,59 @@
     align-items: center;
   }
 }
+
+/* The card itself fills the chosen area; no clipped inner scrolling window. */
+.dashboard-widget-inner > .shadcn-card {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+@media (min-width: 768px) {
+  .dashboard-layout-block[data-density="compact"] .shadcn-card > div {
+    padding: 12px;
+  }
+  .dashboard-layout-block[data-density="compact"] .essential-icon {
+    width: 32px;
+    height: 32px;
+  }
+  .dashboard-layout-block[data-density="compact"] .essential-icon svg {
+    width: 18px;
+    height: 18px;
+  }
+  .dashboard-layout-block[data-density="compact"] .dashboard-balance-content {
+    gap: 12px;
+  }
+  .dashboard-layout-block[data-density="compact"] .dashboard-balance-content > div > .mb-3 {
+    margin-bottom: 6px;
+  }
+  .dashboard-layout-block[data-density="compact"] .dashboard-balance-content .mt-3 {
+    margin-top: 6px;
+  }
+  .dashboard-layout-block[data-density="compact"] .shadcn-card .text-2xl {
+    font-size: 1.25rem;
+  }
+}
+
+.dashboard-shortcut-item {
+  box-sizing: border-box;
+  flex: 0 0 var(--shortcut-basis, 33.333%);
+  width: var(--shortcut-basis, 33.333%);
+  min-width: min(100%, 148px);
+  max-width: 100%;
+}
+.dashboard-shortcut-item .dashboard-shortcut-button {
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 0;
+  justify-content: center;
+}
+.dashboard-shortcut-item[data-shortcut-compact="true"] .dashboard-shortcut-button {
+  gap: 4px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+.dashboard-shortcut-item[data-shortcut-compact="true"] .essential-icon {
+  width: 32px;
+  height: 32px;
+}
