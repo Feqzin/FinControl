@@ -22,6 +22,7 @@ type CartaoFaturaSectionProps = {
   getCompraParcelas: (compraId: string) => ParcelaCompra[];
   getCompraInvoicePaymentStatus: (compraId: string, cartaoId: string) => "pendente" | "parcialmente_pago" | "pago" | null;
   selectedInvoiceMonthLabel: string;
+  selectedInvoiceMonth?: string;
   servicos: Servico[];
   pessoas: Pessoa[];
   onOpenParcelas: (compra: CompraCartao) => void;
@@ -60,6 +61,7 @@ export function CartaoFaturaSection({
   getCompraParcelas,
   getCompraInvoicePaymentStatus,
   selectedInvoiceMonthLabel,
+  selectedInvoiceMonth,
   servicos,
   pessoas,
   onOpenParcelas,
@@ -99,6 +101,7 @@ export function CartaoFaturaSection({
           getCompraParcelas={getCompraParcelas}
           getCompraInvoicePaymentStatus={getCompraInvoicePaymentStatus}
           invoiceMonthLabel={selectedInvoiceMonthLabel}
+          invoiceMonthReference={selectedInvoiceMonth}
           servicos={servicos}
           onOpenParcelas={onOpenParcelas}
           onEditCompra={onEditCompra}
@@ -114,6 +117,7 @@ export function CartaoFaturaSection({
         <CartoesComprasGrid
           cartoes={cartoes}
           invoiceMonthLabel={selectedInvoiceMonthLabel}
+          invoiceMonthReference={selectedInvoiceMonth}
           pessoas={pessoas}
           servicos={servicos}
           formatCurrency={formatCartaoCurrency}
