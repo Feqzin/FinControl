@@ -54,3 +54,10 @@ test("créditos em compras preservam sinal e não viram zero", () => {
   assert.equal(result.installmentAmount, -20.5);
   assert.equal(result.futureAmount, -20.5);
 });
+
+
+test("compra de uma parcela é identificada como à vista", () => {
+  const result = getPurchaseInstallmentProgress({ ...compra, parcelas: 1, parcelaAtual: 1 }, []);
+  assert.equal(result.amountSuffix, "à vista");
+  assert.equal(result.futureCount, 0);
+});
