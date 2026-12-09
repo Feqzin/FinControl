@@ -3,7 +3,7 @@ import { Maximize2 } from "lucide-react";
 import { resizeDashboardBlock, type DashboardShortcutSize } from "@shared/dashboard-layout";
 
 type Gesture = { pointer: number; x: number; y: number; width: number; height: number; canvas: number; left: boolean };
-const limits = { minWidth: 148, minHeight: 88, maxHeight: 800, gap: 12 };
+const limits = { minWidth: 148, minHeight: 88, maxHeight: 800, gap: 16 };
 
 export function ResizableDashboardShortcut({ url, title, size, editing, onChange, className, children }: {
   url: string; title: string; size: DashboardShortcutSize; editing: boolean;
@@ -60,7 +60,7 @@ export function ResizableDashboardShortcut({ url, title, size, editing, onChange
     onChange?.({ width: next.width, height: next.height });
   };
   const active = preview ?? size;
-  const style = { "--shortcut-basis": `calc(${active.width}% - ${12 * (1 - active.width / 100)}px)`, height: active.height } as CSSProperties;
+  const style = { "--shortcut-basis": `calc(${active.width}% - ${16 * (1 - active.width / 100)}px)`, height: active.height } as CSSProperties;
   return <div ref={node} data-quick-action-url={url} data-shortcut-compact={active.height < 112 || undefined} style={style} className={`dashboard-shortcut-item ${className} ${preview ? "ring-2 ring-primary" : ""}`}>
     {children}
     {editing && onChange && <button data-side="right" type="button" className={`absolute bottom-0 right-0 z-20 hidden h-7 w-7 touch-none cursor-nwse-resize items-center justify-center rounded-lg bg-card text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:flex`} style={{ minHeight: 0 }} aria-label={`Redimensionar atalho ${title} pelo lado direito. Use as setas para ajustar.`} title={`Ajustar tamanho de ${title}`} onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={cancel} onLostPointerCapture={cancel} onKeyDown={key}><Maximize2 className="h-3 w-3" /></button>}
