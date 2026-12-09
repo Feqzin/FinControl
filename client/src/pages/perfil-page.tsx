@@ -1,3 +1,4 @@
+import { AcertoImportCard } from "@/pages/perfil/components/acerto-import-card";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation, useSearch } from "wouter";
@@ -1224,6 +1225,8 @@ export default function PerfilPage() {
             onRestoreBackup={(backup) => restaurarBackupNuvem(backup, "replace")}
             onDeleteBackup={abrirExclusaoCloudBackup}
           />
+
+          <AcertoImportCard />
 
           <PerfilBackupImportCard
             inputRef={inputImportacaoRef}
