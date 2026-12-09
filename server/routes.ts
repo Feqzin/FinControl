@@ -1,3 +1,4 @@
+import { registerAcertoImportRoutes } from "./acerto-import-routes.js";
 import type { Express, Request } from "express";
 import { setupAuth, requireAuth } from "./auth";
 import { writeAuditLog, type AuditEvent } from "./audit-log";
@@ -95,6 +96,7 @@ function isBackupValidationError(error: unknown): error is Error {
 
 export function registerRoutes(app: Express): void {
   setupAuth(app);
+  registerAcertoImportRoutes(app, pool, requireAuth, importRateLimit);
   registerDashboardShortcutsRoutes(app, pool, requireAuth);
   registerDebtGroupsRoutes(app, pool, requireAuth);
 
