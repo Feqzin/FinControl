@@ -130,7 +130,7 @@ export function CartoesComprasGrid({
   }, [cartoesVisiveis, getFilteredCardCompras]);
 
   return (
-    <div className="space-y-3">
+    <div className={cartoesVisiveis.length === 1 ? "mx-auto w-full max-w-4xl space-y-3" : "space-y-3"}>
       <div className="rounded-lg border border-border/50 bg-muted/20 px-4 py-3">
         <p className="text-sm font-semibold">Compras da fatura de {invoiceMonthLabel}</p>
         <p className="mt-1 text-xs text-muted-foreground">Mostrando apenas compras e parcelas desta fatura.</p>
@@ -222,7 +222,8 @@ export function CartoesComprasGrid({
               testId={`projected-services-invoice-${cartao.id}`}
             />
 
-            <div className="space-y-1.5">
+            <div className="space-y-2 rounded-xl border border-border/50 bg-muted/20 p-3">
+              <div className="flex items-center justify-between gap-2 text-xs"><p className="font-medium">Uso do limite</p><p className="tabular-nums text-muted-foreground">{limite > 0 ? `${Math.round(percentUsed)}% utilizado` : "Limite não cadastrado"}</p></div>
               <div className="grid grid-cols-1 gap-2 text-[11px] text-muted-foreground sm:grid-cols-2">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1">
@@ -232,6 +233,7 @@ export function CartoesComprasGrid({
                         <button
                           type="button"
                           className="inline-flex h-4 w-4 items-center justify-center rounded-full text-muted-foreground/70 transition-colors hover:text-foreground"
+                          style={{ minHeight: 0 }}
                           aria-label="Explicação do valor comprometido"
                         >
                           <CircleHelp className="h-3.5 w-3.5" />
@@ -255,7 +257,11 @@ export function CartoesComprasGrid({
               </div>
               <Progress
                 value={Math.max(0, Math.min(percentUsed, 100))}
-                className={`h-1.5 ${percentUsed >= 90 ? "[&>div]:bg-red-500" : percentUsed >= 75 ? "[&>div]:bg-amber-500" : ""}`}
+                className={`h-2 bg-slate-200/70 dark:bg-slate-800/70 ${percentUsed >= 90 ? "[&>div]:bg-red-600 dark:[&>div]:bg-red-400" : percentUsed >= 75 ? "[&>div]:bg-amber-600 dark:[&>div]:bg-amber-400" : "[&>div]:bg-slate-500 dark:[&>div]:bg-slate-400"}`}
+                data-testid={`card-limit-progress-${cartao.id}`}
+                aria-label={`Uso do limite de ${cartao.nome}`}
+                aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.max(0, Math.min(percentUsed, 100))}
+                aria-valuetext={`${formatCurrency(limiteComprometido)} comprometidos de ${formatCurrency(limite)}`}
               />
             </div>
 
