@@ -1,3 +1,5 @@
+import { PurchaseInstallmentProgress } from "./PurchaseInstallmentProgress";
+import { getPurchaseInstallmentProgress } from "@/lib/purchase-installment-progress";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CartaoCard } from "@/components/cartoes/CartaoCard";
@@ -5,7 +7,7 @@ import { ProjectedServicesNotice } from "@/components/cartoes/ProjectedServicesN
 import { BrandIconDisplay } from "@/lib/brand-icons";
 import { getCompraReembolsoVisualStatus } from "@/lib/cartao-reembolso-status";
 import type { Cartao, CompraCartao, ParcelaCompra, Servico } from "@shared/schema";
-import { Eye, List, Pencil, Plus, Trash2 } from "lucide-react";
+import { Eye, List, Pencil, Plus, Trash2, Repeat2 } from "lucide-react";
 import { getNextInvoiceDate } from "@/pages/cartoes/cartoes.utils";
 import type { PurchaseIconMatchResult } from "@/lib/purchase-icon-matching";
 
@@ -23,6 +25,7 @@ type CartoesMobileTabsProps = {
   getCompraParcelas: (compraId: string) => ParcelaCompra[];
   getCompraInvoicePaymentStatus: (compraId: string, cartaoId: string) => "pendente" | "parcialmente_pago" | "pago" | null;
   invoiceMonthLabel: string;
+  invoiceMonthReference?: string;
   servicos: Servico[];
   canOpenInvoicePaymentDialog: (cartaoId: string) => boolean;
   getInvoicePaymentActionLabel: (cartaoId: string) => string;
@@ -54,6 +57,7 @@ export function CartoesMobileTabs({
   getCompraParcelas,
   getCompraInvoicePaymentStatus,
   invoiceMonthLabel,
+  invoiceMonthReference,
   servicos,
   canOpenInvoicePaymentDialog,
   getInvoicePaymentActionLabel,
@@ -179,27 +183,20 @@ export function CartoesMobileTabs({
                         const servicosVinculados = servicos.filter((servico) => servico.compraCartaoId === compra.id);
                         const iconSuggestion = resolveCompraIconSuggestion(compra);
                         const invoicePaymentStatus = getCompraInvoicePaymentStatus(compra.id, cartao.id);
-                        const reembolsoStatus = getCompraReembolsoVisualStatus(compra, getCompraParcelas(compra.id));
+                        const compraParcelas = getCompraParcelas(compra.id);
+                        const progress = getPurchaseInstallmentProgress(compra, compraParcelas, invoiceMonthReference);
+                        const reembolsoStatus = getCompraReembolsoVisualStatus(compra, compraParcelas);
                         return (
-                          <div key={compra.id} className="touch-feedback flex items-start gap-3 px-4 py-3">
-                            <BrandIconDisplay
-                              name={compra.descricao}
-                              iconeId={iconSuggestion.shouldAutoApply ? iconSuggestion.iconId : undefined}
-                              size="sm"
-                            />
+                          <div key={compra.id} className="px-4 py-4"><div className="flex items-start gap-3">
+                            {compra.iconeId || iconSuggestion.shouldAutoApply ? <BrandIconDisplay name={compra.descricao} iconeId={compra.iconeId ?? iconSuggestion.iconId ?? undefined} size="sm" /> : <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><Repeat2 className="h-5 w-5" aria-hidden="true" /></span>}
                             <div className="min-w-0 flex-1">
                               <p className="text-sm font-medium break-words">{compra.descricao}</p>
-                              <p className="text-xs text-muted-foreground">
-                                {compra.parcelaAtual}/{compra.parcelas}x
-                              </p>
+
                               {invoicePaymentStatus === "pago" ? (
                                 <p className="mt-0.5 text-[11px] text-emerald-600">Pago na fatura</p>
                               ) : null}
                               {invoicePaymentStatus === "parcialmente_pago" ? (
                                 <p className="mt-0.5 text-[11px] text-amber-600">Parcialmente pago</p>
-                              ) : null}
-                              {invoicePaymentStatus === "pendente" ? (
-                                <p className="mt-0.5 text-[11px] text-muted-foreground">Pendente</p>
                               ) : null}
                               {reembolsoStatus === "aguardando_reembolso" ? (
                                 <p className="mt-0.5 text-[11px] text-amber-600">Ag. reembolso</p>
@@ -215,7 +212,7 @@ export function CartoesMobileTabs({
                               ) : null}
                             </div>
                             <div className="flex flex-shrink-0 flex-col items-end gap-1">
-                              <p className="text-sm font-semibold">{formatCurrency(Number(compra.valorParcela))}</p>
+                              <p className="whitespace-nowrap text-sm font-semibold tabular-nums">{formatCurrency(progress.installmentAmount)}<span className="ml-1 text-[10px] font-normal text-muted-foreground">{progress.amountSuffix}</span></p>
                               <div className="flex items-center gap-1">
                                 <Button
                                   variant="ghost"
@@ -252,6 +249,7 @@ export function CartoesMobileTabs({
                                 </Button>
                               </div>
                             </div>
+                          </div><PurchaseInstallmentProgress compra={compra} parcelas={compraParcelas} invoiceMonth={invoiceMonthReference} formatCurrency={formatCurrency} />
                           </div>
                         );
                       })}
