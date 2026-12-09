@@ -14,7 +14,7 @@ dbTest('acerto: isolation, stale preview, atomic confirmation, repeat import and
  try{
   for(let i=0;i<2;i++){const r=await pool.query("INSERT INTO users(username,password,nome_completo) VALUES($1,'fake','Acerto test') RETURNING id",[`acerto_${Date.now()}_${i}`]);ids.push(r.rows[0].id);}
   const [owner,other]=ids;
-  const person=(await pool.query("INSERT INTO pessoas(user_id,nome,tipo) VALUES($1,'Elza teste','fisica') RETURNING id",[owner])).rows[0].id;
+  const person=(await pool.query("INSERT INTO pessoas(user_id,nome,tipo) VALUES($1,'Elza teste','me_deve') RETURNING id",[owner])).rows[0].id;
   const card=(await pool.query("INSERT INTO cartoes(user_id,nome,limite,melhor_dia_compra,dia_vencimento) VALUES($1,'Itau Visa',1000,5,23) RETURNING id",[owner])).rows[0].id;
   const purchase=(await pool.query("INSERT INTO compras_cartao(user_id,cartao_id,descricao,valor_total,parcelas,parcela_atual,valor_parcela,data_compra,pessoa_id,status_pessoa) VALUES($1,$2,'Tablet teste',100,1,1,100,'2026-06-01',$3,'pendente') RETURNING id",[owner,card,person])).rows[0].id;
   const part=(await pool.query("INSERT INTO parcelas_compra(user_id,compra_cartao_id,numero,valor,data_vencimento,status_cartao,status_pessoa) VALUES($1,$2,1,100,'2026-07-23','pendente','pendente') RETURNING id",[owner,purchase])).rows[0].id;
