@@ -234,7 +234,7 @@ export function DashboardLayoutGrid({ editor, blocks }: { editor: Controller; bl
     </div>}
     {editor.editing && editor.error && <p role="alert" className="text-sm text-destructive">{editor.error}</p>}
     {!visible.length && <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">As áreas estão ocultas. Use Personalizar para adicioná-las novamente.</p>}
-    <div ref={grid} className="dashboard-layout-canvas" aria-label="Áreas do painel">
+    <div ref={grid} className={`dashboard-layout-canvas ${editor.editing ? "pt-12 !gap-y-16" : ""}`} aria-label="Áreas do painel">
       {visible.map((block) => {
         const definition = DASHBOARD_BLOCKS.find(item => item.id === block.id)!;
         const title = definition.title;
@@ -243,13 +243,14 @@ export function DashboardLayoutGrid({ editor, blocks }: { editor: Controller; bl
         const compact = size.height !== null && size.height < 320;
         const style = { "--dashboard-block-basis": dashboardBlockBasis(size.width), "--dashboard-block-height": size.height === null ? "auto" : `${size.height}px`, minHeight: block.id === "atalhos" ? undefined : minimums[block.id] } as CSSProperties;
         return <section key={block.id} data-dashboard-block={block.id} data-density={compact ? "compact" : "normal"} aria-label={title} style={style}
-          className={`dashboard-layout-block relative flex min-w-0 flex-col ${editor.editing ? "rounded-2xl border border-dashed border-primary/40 p-2" : ""} ${dragView?.id === block.id ? "opacity-30" : ""} ${dragView && dragView.over === block.id && dragView.id !== block.id ? "ring-2 ring-primary" : ""} ${preview?.id === block.id ? "ring-2 ring-primary shadow-lg" : ""}`}>
-          {editor.editing && <div className="mb-2 flex shrink-0 items-center gap-1">
+          className={`dashboard-layout-block relative flex min-w-0 flex-col ${editor.editing ? "rounded-2xl outline outline-1 outline-dashed outline-primary/40 outline-offset-4" : ""} ${dragView?.id === block.id ? "opacity-30" : ""} ${dragView && dragView.over === block.id && dragView.id !== block.id ? "ring-2 ring-primary" : ""} ${preview?.id === block.id ? "ring-2 ring-primary shadow-lg" : ""}`}>
+          {editor.editing && <div className="absolute -top-11 left-0 right-0 flex h-10 items-center gap-1 rounded-lg bg-background/95">
             <button type="button" disabled={editor.saving} className="flex min-h-10 min-w-10 cursor-grab touch-none items-center justify-center rounded-lg text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
               aria-label={`Arrastar ${title}. Use as setas para mover.`}
               onKeyDown={event => { if (["ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight"].includes(event.key)) { event.preventDefault(); move(block.id, event.key === "ArrowUp" || event.key === "ArrowLeft" ? -1 : 1); } }}
               onPointerDown={event => startDrag(block.id, event)} onPointerMove={dragMove} onPointerUp={endDrag} onPointerCancel={cancelGesture} onLostPointerCapture={cancelGesture}><GripHorizontal className="h-5 w-5" /></button>
             <span className="mr-auto truncate text-xs font-medium">{title}</span>
+            {block.id === "atalhos" && <div id="dashboard-shortcut-tools" className="flex items-center" />}
             <Button type="button" size="icon" variant="ghost" className="hidden md:inline-flex" disabled={editor.saving} title="Restaurar tamanho automático" aria-label={`${title}: restaurar tamanho automático`} onClick={() => changeBlock(block.id, { width: definition.width, height: null })}><RotateCcw className="h-4 w-4" /></Button>
             <Button type="button" size="icon" variant="ghost" className="text-muted-foreground hover:text-destructive" disabled={editor.saving} aria-label={`Ocultar ${title}`} onClick={() => changeBlock(block.id, { hidden: true })}><X className="h-4 w-4" /></Button>
           </div>}
