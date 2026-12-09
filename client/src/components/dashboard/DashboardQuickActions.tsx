@@ -2,7 +2,7 @@ import { ResizableDashboardShortcut } from "./ResizableDashboardShortcut";
 import type { DashboardShortcutSizes, DashboardShortcutSize } from "@shared/dashboard-layout";
 import {
   BarChart3, CalendarDays, CreditCard, History,
-  PiggyBank, Receipt, Repeat, Pencil, Check, X, Plus, Target, Users, Wallet, Calculator, Calendar, GripVertical,
+  PiggyBank, Receipt, Repeat, Pencil, Check, X, Plus, Target, Users, Wallet, Calculator, Calendar, GripVertical, Replace, Equal,
 } from "lucide-react";
 import { useState, type PointerEvent as ReactPointerEvent, type KeyboardEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,7 @@ const icons: Record<string, typeof Users> = {
   "/simulador": Calculator, "/relatorios": BarChart3,
 };
 
-export function DashboardQuickActions({ onNavigate, editing: externalEditing, sizes = {}, onSizeChange }: { onNavigate: (url: string) => void; editing?: boolean; sizes?: DashboardShortcutSizes; onSizeChange?: (url: string, size: DashboardShortcutSize) => void }) {
+export function DashboardQuickActions({ onNavigate, editing: externalEditing, sizes = {}, onSizeChange, onEqualSizes }: { onNavigate: (url: string) => void; editing?: boolean; sizes?: DashboardShortcutSizes; onSizeChange?: (url: string, size: DashboardShortcutSize) => void; onEqualSizes?: (urls: string[], size: DashboardShortcutSize) => void }) {
   const { prefs, setDashboardQuickActions, isEssentialMode } = useUIPreferences();
   const [localEditing, setEditing] = useState(false);
   const editing = externalEditing ?? localEditing;
@@ -63,6 +63,7 @@ export function DashboardQuickActions({ onNavigate, editing: externalEditing, si
     <section aria-label="Atalhos do painel" data-testid="essencial-atalhos-uteis" onKeyDown={event => { if (event.key === "Escape" && externalEditing === undefined) { setEditing(false); setDrag(null); } }}>
       {(externalEditing === undefined || editing) && <div className="mb-2 flex min-h-9 flex-wrap items-center justify-end gap-2">
         {editing && <p className="mr-auto text-xs text-muted-foreground">Arraste pelo ícone para organizar os atalhos.{externalEditing !== undefined && " A ordem é salva automaticamente; salve os tamanhos em Salvar organização."}</p>}
+        {editing && onEqualSizes && <Button type="button" variant="outline" size="sm" onClick={() => { const width = 100 / Math.max(1, prefs.dashboardQuickActions.length); const height = sizes[prefs.dashboardQuickActions[0]]?.height ?? 112; onEqualSizes(prefs.dashboardQuickActions, { width, height }); }}><Equal className="mr-1 h-4 w-4" />Igualar tamanhos</Button>}
         {editing && <Popover>
           <PopoverTrigger asChild><Button type="button" variant="outline" size="sm" className="rounded-xl" disabled={prefs.dashboardQuickActions.length >= MAX_DASHBOARD_SHORTCUTS}><Plus className="mr-1 h-4 w-4" />Adicionar atalho</Button></PopoverTrigger>
           <PopoverContent align="end" className="max-h-[60dvh] w-64 overflow-y-auto rounded-xl p-2">
@@ -100,7 +101,8 @@ export function DashboardQuickActions({ onNavigate, editing: externalEditing, si
                 <GripVertical className="h-5 w-5" aria-hidden="true" />
               </button>}
               {editing && (
-                <div className="absolute right-2 top-2">
+                <div className="absolute right-2 top-2 flex items-center">
+                  <Popover><PopoverTrigger asChild><Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={`Substituir atalho ${action.title}`} title="Substituir atalho"><Replace className="h-4 w-4" /></Button></PopoverTrigger><PopoverContent align="end" className="max-h-[60dvh] w-64 overflow-y-auto p-2"><p className="p-2 text-xs text-muted-foreground">Substituir {action.title} por:</p>{DASHBOARD_SHORTCUT_OPTIONS.filter(option => !prefs.dashboardQuickActions.includes(option.url)).map(option => <Button key={option.url} variant="ghost" className="w-full justify-start" onClick={() => { onSizeChange?.(option.url, sizes[url] ?? {width: 100 / Math.min(3, prefs.dashboardQuickActions.length), height: 112}); setDashboardQuickActions(prefs.dashboardQuickActions.map(item => item === url ? option.url : item)); }}>{option.title}</Button>)}</PopoverContent></Popover>
                   <Button type="button" variant="ghost" size="icon" className="h-8 w-8 rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive" aria-label={`Remover atalho ${action.title}`} title={`Remover ${action.title}`} onClick={() => setDashboardQuickActions(prefs.dashboardQuickActions.filter(item => item !== url))}><X className="h-4 w-4" aria-hidden="true" /></Button>
                 </div>
               )}

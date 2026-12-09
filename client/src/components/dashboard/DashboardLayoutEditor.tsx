@@ -93,7 +93,7 @@ function DashboardBlockSurface({ id, children, editing, compact, onMinimum }: { 
 }
 
 type SizePreview = { id: DashboardBlockId; width: number; height: number | null };
-type ResizeGesture = { id: DashboardBlockId; pointer: number; x: number; y: number; width: number; height: number; savedHeight: number | null; canvas: number; axis: ResizeAxis };
+type ResizeGesture = { id: DashboardBlockId; pointer: number; x: number; y: number; width: number; height: number; savedHeight: number | null; canvas: number; axis: ResizeAxis; left?: boolean };
 type DragGesture = { id: DashboardBlockId; pointer: number; x: number; y: number; over: DashboardBlockId | null; ghost: HTMLElement };
 
 export function DashboardLayoutGrid({ editor, blocks }: { editor: Controller; blocks: Record<DashboardBlockId, ReactNode> }) {
@@ -175,7 +175,7 @@ export function DashboardLayoutGrid({ editor, blocks }: { editor: Controller; bl
     cancelGesture();
   };
   const sizeAt = (event: PointerEvent, gesture: ResizeGesture): SizePreview => {
-    const size = resizeDashboardBlock(gesture, { x: event.clientX - gesture.x, y: event.clientY - gesture.y }, gesture.canvas, gesture.axis, { minHeight: Math.max(120, minimumRef.current[gesture.id] ?? 120) });
+    const size = resizeDashboardBlock(gesture, { x: (event.clientX - gesture.x) * (gesture.left ? -1 : 1), y: event.clientY - gesture.y }, gesture.canvas, gesture.axis, { minHeight: Math.max(120, minimumRef.current[gesture.id] ?? 120) });
     return { id: gesture.id, width: size.width, height: gesture.axis === "x" ? gesture.savedHeight : size.height };
   };
   const startResize = (id: DashboardBlockId, axis: ResizeAxis, event: PointerEvent<HTMLButtonElement>) => {
@@ -189,7 +189,7 @@ export function DashboardLayoutGrid({ editor, blocks }: { editor: Controller; bl
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     const rect = node.getBoundingClientRect();
-    resize.current = { id, pointer: event.pointerId, axis, x: event.clientX, y: event.clientY, width: rect.width, height: rect.height, savedHeight: block.height, canvas: grid.current.getBoundingClientRect().width };
+    resize.current = { left: event.currentTarget.dataset.side === "left", id, pointer: event.pointerId, axis, x: event.clientX, y: event.clientY, width: rect.width, height: rect.height, savedHeight: block.height, canvas: grid.current.getBoundingClientRect().width };
     setPreview({ id, width: block.width, height: block.height });
   };
   const resizeMove = (event: PointerEvent<HTMLButtonElement>) => {
@@ -255,12 +255,12 @@ export function DashboardLayoutGrid({ editor, blocks }: { editor: Controller; bl
           </div>}
           {block.id === "atalhos" ? <div className="min-w-0">{blocks[block.id]}</div> : <DashboardBlockSurface id={block.id} editing={editor.editing} compact={compact} onMinimum={onMinimum}>{blocks[block.id]}</DashboardBlockSurface>}
           {editor.editing && <>
-            {(block.id === "atalhos" ? ["x"] as const : ["x", "y", "both"] as const).map(axis => <button key={axis} type="button" disabled={editor.saving} style={{ minHeight: 0 }}
-              className={`absolute z-20 hidden touch-none items-center justify-center rounded bg-card text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:flex ${axis === "x" ? "-right-1 top-1/2 h-10 w-3 -translate-y-1/2 cursor-ew-resize" : axis === "y" ? "-bottom-1 left-1/2 h-3 w-10 -translate-x-1/2 cursor-ns-resize" : "bottom-0 right-0 h-8 w-8 cursor-nwse-resize"}`}
-              aria-label={`Redimensionar ${axis === "x" ? "largura" : axis === "y" ? "altura" : "largura e altura"} de ${title}. Use as setas; Shift acelera.`}
-              title={axis === "x" ? "Arraste para ajustar a largura" : axis === "y" ? "Arraste para ajustar a altura" : "Arraste para ajustar largura e altura"}
-              onPointerDown={event => startResize(block.id, axis, event)} onPointerMove={resizeMove} onPointerUp={endResize} onPointerCancel={cancelGesture} onLostPointerCapture={cancelGesture} onKeyDown={event => resizeKey(block.id, axis, event)}>
-              {axis === "both" ? <Maximize2 className="h-4 w-4" /> : <span className={axis === "x" ? "h-6 w-1 rounded bg-primary/60" : "h-1 w-6 rounded bg-primary/60"} />}
+            {(block.id === "atalhos" ? ["left", "x"] as const : ["left", "x", "y", "both"] as const).map(axis => <button key={axis} data-side={axis} type="button" disabled={editor.saving} style={{ minHeight: 0 }}
+              className={`absolute z-20 hidden touch-none items-center justify-center rounded bg-card text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:flex ${axis === "left" ? "-left-1 top-1/2 h-10 w-3 -translate-y-1/2 cursor-ew-resize" : axis === "x" ? "-right-1 top-1/2 h-10 w-3 -translate-y-1/2 cursor-ew-resize" : axis === "y" ? "-bottom-1 left-1/2 h-3 w-10 -translate-x-1/2 cursor-ns-resize" : "bottom-0 right-0 h-8 w-8 cursor-nwse-resize"}`}
+              aria-label={`Redimensionar ${axis === "left" ? "largura pelo lado esquerdo" : axis === "x" ? "largura" : axis === "y" ? "altura" : "largura e altura"} de ${title}. Use as setas; Shift acelera.`}
+              title={axis === "x" || axis === "left" ? "Arraste para ajustar a largura" : axis === "y" ? "Arraste para ajustar a altura" : "Arraste para ajustar largura e altura"}
+              onPointerDown={event => startResize(block.id, axis === "left" ? "x" : axis, event)} onPointerMove={resizeMove} onPointerUp={endResize} onPointerCancel={cancelGesture} onLostPointerCapture={cancelGesture} onKeyDown={event => resizeKey(block.id, axis === "left" ? "x" : axis, event)}>
+              {axis === "both" ? <Maximize2 className="h-4 w-4" /> : <span className={axis === "x" || axis === "left" ? "h-6 w-1 rounded bg-primary/60" : "h-1 w-6 rounded bg-primary/60"} />}
             </button>)}
           </>}
           {preview?.id === block.id && <output ref={measurement} className="pointer-events-none absolute bottom-2 left-3 z-30 rounded-md bg-primary px-2 py-1 text-xs font-medium tabular-nums text-primary-foreground shadow" aria-live="off" />}
