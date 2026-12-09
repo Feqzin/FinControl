@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type PointerEvent, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type PointerEvent, type CSSProperties } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Check, GripHorizontal, Maximize2, Pencil, Plus, RotateCcw, X } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
@@ -63,12 +63,48 @@ export function DashboardLayoutButton({ editor }: { editor: Controller }) {
   </Button>;
 }
 
+/** Measure the actual card at natural height so resizing never hides its actions. */
+function DashboardBlockSurface({ id, children, editing, compact, onMinimum }: { id: DashboardBlockId; children: ReactNode; editing: boolean; compact: boolean; onMinimum: (id: DashboardBlockId, height: number) => void }) {
+  const body = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const node = body.current;
+    const card = node?.querySelector<HTMLElement>(".shadcn-card");
+    const section = node?.closest<HTMLElement>("[data-dashboard-block]");
+    if (!node || !card || !section) return;
+    const measure = () => {
+      const overhead = section.getBoundingClientRect().height - node.getBoundingClientRect().height;
+      const previousHeight = card.style.height;
+      const previousMin = card.style.minHeight;
+      card.style.height = "auto";
+      card.style.minHeight = "0";
+      const natural = card.getBoundingClientRect().height;
+      card.style.height = previousHeight;
+      card.style.minHeight = previousMin;
+      onMinimum(id, Math.ceil(natural + overhead));
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    observer.observe(card);
+    Array.from(card.children).forEach(child => observer.observe(child));
+    measure();
+    return () => observer.disconnect();
+  }, [children, editing, compact, id, onMinimum]);
+  return <div className="dashboard-widget-inner min-h-0 min-w-0 flex-1 rounded-2xl" ref={node => { body.current = node; if (node) node.inert = editing; }}>{children}</div>;
+}
+
 type SizePreview = { id: DashboardBlockId; width: number; height: number | null };
 type ResizeGesture = { id: DashboardBlockId; pointer: number; x: number; y: number; width: number; height: number; savedHeight: number | null; canvas: number; axis: ResizeAxis };
 type DragGesture = { id: DashboardBlockId; pointer: number; x: number; y: number; over: DashboardBlockId | null; ghost: HTMLElement };
 
 export function DashboardLayoutGrid({ editor, blocks }: { editor: Controller; blocks: Record<DashboardBlockId, ReactNode> }) {
   const grid = useRef<HTMLDivElement>(null);
+  const minimumRef = useRef<Partial<Record<DashboardBlockId, number>>>({});
+  const [minimums, setMinimums] = useState<Partial<Record<DashboardBlockId, number>>>({});
+  const onMinimum = useCallback((id: DashboardBlockId, height: number) => {
+    if (minimumRef.current[id] === height) return;
+    minimumRef.current[id] = height;
+    setMinimums(current => ({ ...current, [id]: height }));
+  }, []);
   const measurement = useRef<HTMLOutputElement>(null);
   const resize = useRef<ResizeGesture | null>(null);
   const drag = useRef<DragGesture | null>(null);
@@ -139,7 +175,7 @@ export function DashboardLayoutGrid({ editor, blocks }: { editor: Controller; bl
     cancelGesture();
   };
   const sizeAt = (event: PointerEvent, gesture: ResizeGesture): SizePreview => {
-    const size = resizeDashboardBlock(gesture, { x: event.clientX - gesture.x, y: event.clientY - gesture.y }, gesture.canvas, gesture.axis);
+    const size = resizeDashboardBlock(gesture, { x: event.clientX - gesture.x, y: event.clientY - gesture.y }, gesture.canvas, gesture.axis, { minHeight: Math.max(120, minimumRef.current[gesture.id] ?? 120) });
     return { id: gesture.id, width: size.width, height: gesture.axis === "x" ? gesture.savedHeight : size.height };
   };
   const startResize = (id: DashboardBlockId, axis: ResizeAxis, event: PointerEvent<HTMLButtonElement>) => {
@@ -182,14 +218,14 @@ export function DashboardLayoutGrid({ editor, blocks }: { editor: Controller; bl
     const block = editor.layout.find(item => item.id === id);
     if (!node || !block) return;
     const rect = node.getBoundingClientRect();
-    const size = resizeDashboardBlock(rect, { x, y }, grid.current.getBoundingClientRect().width, axis);
+    const size = resizeDashboardBlock(rect, { x, y }, grid.current.getBoundingClientRect().width, axis, { minHeight: Math.max(120, minimumRef.current[id] ?? 120) });
     changeBlock(id, { width: size.width, height: axis === "x" ? block.height : size.height });
   };
   const visible = editor.layout.filter(block => !block.hidden);
   const hidden = editor.layout.filter(block => block.hidden);
   return <div className="space-y-3" onKeyDown={event => { if (event.key === "Escape" && (resize.current || drag.current)) { event.preventDefault(); cancelGesture(); } }}>
     {editor.editing && <div className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/20 bg-primary/5 p-3">
-      <p className="mr-auto text-sm text-muted-foreground">Mova pela alça. Arraste as bordas ou o canto para ajustar largura e altura livremente.</p>
+      <p className="mr-auto text-sm text-muted-foreground">Mova pela alça e ajuste o tamanho pelas bordas. Cada atalho tem seu próprio ajuste no canto.</p>
       <Popover><PopoverTrigger asChild><Button type="button" variant="outline" size="sm" disabled={editor.saving || !hidden.length}><Plus className="h-4 w-4" />Áreas ocultas ({hidden.length})</Button></PopoverTrigger>
         <PopoverContent align="end" className="w-64 p-2">{hidden.map(block => <Button type="button" key={block.id} variant="ghost" className="w-full justify-start" onClick={() => changeBlock(block.id, { hidden: false })}>{DASHBOARD_BLOCKS.find(item => item.id === block.id)?.title}</Button>)}</PopoverContent>
       </Popover>
@@ -202,9 +238,11 @@ export function DashboardLayoutGrid({ editor, blocks }: { editor: Controller; bl
       {visible.map((block, index) => {
         const definition = DASHBOARD_BLOCKS.find(item => item.id === block.id)!;
         const title = definition.title;
-        const size = preview?.id === block.id ? preview : block;
-        const style = { "--dashboard-block-basis": dashboardBlockBasis(size.width), "--dashboard-block-height": size.height === null ? "auto" : `${size.height}px` } as CSSProperties;
-        return <section key={block.id} data-dashboard-block={block.id} aria-label={title} style={style}
+        const rawSize = preview?.id === block.id ? preview : block;
+        const size = block.id === "atalhos" ? { ...rawSize, height: null } : rawSize;
+        const compact = size.height !== null && size.height < 320;
+        const style = { "--dashboard-block-basis": dashboardBlockBasis(size.width), "--dashboard-block-height": size.height === null ? "auto" : `${size.height}px`, minHeight: block.id === "atalhos" ? undefined : minimums[block.id] } as CSSProperties;
+        return <section key={block.id} data-dashboard-block={block.id} data-density={compact ? "compact" : "normal"} aria-label={title} style={style}
           className={`dashboard-layout-block relative flex min-w-0 flex-col ${editor.editing ? "rounded-2xl border border-dashed border-primary/40 p-2" : ""} ${dragView?.id === block.id ? "opacity-30" : ""} ${dragView && dragView.over === block.id && dragView.id !== block.id ? "ring-2 ring-primary" : ""} ${preview?.id === block.id ? "ring-2 ring-primary shadow-lg" : ""}`}>
           {editor.editing && <div className="mb-2 flex shrink-0 items-center gap-1">
             <button type="button" disabled={editor.saving} className="flex min-h-10 min-w-10 cursor-grab touch-none items-center justify-center rounded-lg text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
@@ -217,9 +255,9 @@ export function DashboardLayoutGrid({ editor, blocks }: { editor: Controller; bl
             <Button type="button" size="icon" variant="ghost" className="hidden md:inline-flex" disabled={editor.saving} title="Restaurar tamanho automático" aria-label={`${title}: restaurar tamanho automático`} onClick={() => changeBlock(block.id, { width: definition.width, height: null })}><RotateCcw className="h-4 w-4" /></Button>
             <Button type="button" size="icon" variant="ghost" className="text-muted-foreground hover:text-destructive" disabled={editor.saving} aria-label={`Ocultar ${title}`} onClick={() => changeBlock(block.id, { hidden: true })}><X className="h-4 w-4" /></Button>
           </div>}
-          <div className={`min-h-0 min-w-0 flex-1 rounded-2xl [&>*]:min-h-full ${size.height === null ? "" : "overflow-auto"}`} ref={node => { if (node) node.inert = editor.editing && block.id !== "atalhos"; }}>{blocks[block.id]}</div>
+          {block.id === "atalhos" ? <div className="min-w-0">{blocks[block.id]}</div> : <DashboardBlockSurface id={block.id} editing={editor.editing} compact={compact} onMinimum={onMinimum}>{blocks[block.id]}</DashboardBlockSurface>}
           {editor.editing && <>
-            {(["x", "y", "both"] as const).map(axis => <button key={axis} type="button" disabled={editor.saving} style={{ minHeight: 0 }}
+            {(block.id === "atalhos" ? ["x"] as const : ["x", "y", "both"] as const).map(axis => <button key={axis} type="button" disabled={editor.saving} style={{ minHeight: 0 }}
               className={`absolute z-20 hidden touch-none items-center justify-center rounded bg-card text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:flex ${axis === "x" ? "-right-1 top-1/2 h-10 w-3 -translate-y-1/2 cursor-ew-resize" : axis === "y" ? "-bottom-1 left-1/2 h-3 w-10 -translate-x-1/2 cursor-ns-resize" : "bottom-0 right-0 h-8 w-8 cursor-nwse-resize"}`}
               aria-label={`Redimensionar ${axis === "x" ? "largura" : axis === "y" ? "altura" : "largura e altura"} de ${title}. Use as setas; Shift acelera.`}
               title={axis === "x" ? "Arraste para ajustar a largura" : axis === "y" ? "Arraste para ajustar a altura" : "Arraste para ajustar largura e altura"}
