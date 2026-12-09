@@ -67,9 +67,15 @@ export function registerAcertoImportRoutes(app:Express,pool:Pool,requireAuth:Req
       const log=logs.rows[0];if(!log)throw new ImportError("Importação não encontrada nesta conta",404);
       if(log.status==='acerto_confirmed'){await client.query('COMMIT');return res.json({...JSON.parse(log.confirmed_payload),alreadyConfirmed:true});}
       if(log.status!=="acerto_preview")throw new ImportError("Esta prévia não está disponível para confirmação",409);
-      const duplicate=await client.query("SELECT confirmed_payload FROM import_logs WHERE user_id=$1 AND source_type='acerto_reembolso' AND status='acerto_confirmed' AND request_payload=$2 LIMIT 1",[userId,log.request_payload]);
-      if(duplicate.rows[0]){await client.query("COMMIT");return res.json({...JSON.parse(duplicate.rows[0].confirmed_payload),alreadyConfirmed:true});}
       const input=previewBody.parse(JSON.parse(log.request_payload));
+      const duplicate=await client.query("SELECT confirmed_payload FROM import_logs WHERE user_id=$1 AND source_type='acerto_reembolso' AND status='acerto_confirmed' AND request_payload=$2 ORDER BY confirmed_at DESC",[userId,log.request_payload]);
+      for(const previous of duplicate.rows){
+        const result=JSON.parse(previous.confirmed_payload);
+        const keys=new Set<string>(result.appliedKeys??[]);
+        if(parsed.data.sourceIds.every(id=>keys.has(digest({personId:input.personId,sourcePersonId:input.sourcePersonId,entry:input.backup.dados.entries.find(e=>e.id===id)})))){
+          await client.query("COMMIT");return res.json({...result,alreadyConfirmed:true});
+        }
+      }
       await client.query('SELECT id FROM compras_cartao WHERE user_id=$1 FOR UPDATE',[userId]);
       await client.query('SELECT id FROM parcelas_compra WHERE user_id=$1 FOR UPDATE',[userId]);
       await client.query('SELECT id FROM dividas WHERE user_id=$1 FOR UPDATE',[userId]);
