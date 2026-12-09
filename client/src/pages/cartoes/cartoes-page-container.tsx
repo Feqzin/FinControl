@@ -3216,6 +3216,7 @@ export default function CartoesPage() {
         getCompraParcelas={getCompraParcelas}
         getCompraInvoicePaymentStatus={getCompraInvoicePaymentStatus}
         selectedInvoiceMonthLabel={selectedInvoiceMonthLabel}
+        selectedInvoiceMonth={selectedInvoiceMonth}
         servicos={servicos}
         pessoas={pessoas}
         onOpenParcelas={setViewingCompra}

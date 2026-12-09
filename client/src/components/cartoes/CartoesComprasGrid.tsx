@@ -1,3 +1,6 @@
+import { PurchaseInstallmentProgress } from "./PurchaseInstallmentProgress";
+import { getPurchaseInstallmentProgress } from "@/lib/purchase-installment-progress";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CardTitle } from "@/components/ui/card";
@@ -16,6 +19,8 @@ import {
   Plus,
   RefreshCw,
   ShoppingBag,
+  MoreHorizontal,
+  Repeat2,
   Trash2,
   User,
 } from "lucide-react";
@@ -27,6 +32,7 @@ type CartoesComprasGridProps = {
   cartoes: Cartao[];
   focusedCartaoId?: string | null;
   invoiceMonthLabel: string;
+  invoiceMonthReference?: string;
   pessoas: Pessoa[];
   servicos: Servico[];
   formatCurrency: (value: number) => string;
@@ -64,6 +70,7 @@ export function CartoesComprasGrid({
   cartoes,
   focusedCartaoId,
   invoiceMonthLabel,
+  invoiceMonthReference,
   pessoas,
   servicos,
   formatCurrency,
@@ -129,7 +136,7 @@ export function CartoesComprasGrid({
         <p className="mt-1 text-xs text-muted-foreground">Mostrando apenas compras e parcelas desta fatura.</p>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 xl:grid-cols-3">
+      <div className={cartoesVisiveis.length === 1 ? "grid grid-cols-1 gap-3" : "grid grid-cols-1 gap-3 lg:grid-cols-2 xl:grid-cols-3"}>
       {cartoesVisiveis.map((cartao) => {
         const limite = Number(cartao.limite);
         const faturaAtual = getCardTotal(cartao.id);
@@ -291,17 +298,17 @@ export function CartoesComprasGrid({
                 </Button>
               </div>
             </div>
-            <p className="text-xs text-muted-foreground">Mostrando apenas compras e parcelas desta fatura</p>
+            <p className="text-xs text-muted-foreground">A barra acompanha o cronograma da compra na fatura selecionada.</p>
 
             {cardCompras.length > 0 ? (
               <>
-                <p className="text-xs text-muted-foreground">
-                  Mostrando {startIndex + 1}–{endIndex} de {cardCompras.length} parcelas/compras
-                </p>
-                <div className="space-y-2">
+                {hasPagination && <p className="text-xs text-muted-foreground">Mostrando {startIndex + 1}–{endIndex} de {cardCompras.length} compras</p>}
+                <div className="divide-y divide-border/70">
                   {visibleCompras.map((compra) => {
                     const invoicePaymentStatus = getCompraInvoicePaymentStatus(compra.id, cartao.id);
-                    const reembolsoStatus = getCompraReembolsoVisualStatus(compra, getCompraParcelas(compra.id));
+                    const compraParcelas = getCompraParcelas(compra.id);
+                    const progress = getPurchaseInstallmentProgress(compra, compraParcelas, invoiceMonthReference);
+                    const reembolsoStatus = getCompraReembolsoVisualStatus(compra, compraParcelas);
                     const aguardandoReembolso = reembolsoStatus === "aguardando_reembolso";
                     const reembolsoVencido = reembolsoStatus === "reembolso_vencido";
                     const reembolsado = reembolsoStatus === "reembolsado";
@@ -316,13 +323,9 @@ export function CartoesComprasGrid({
                     const selectedCustomIcon = customIconByCompraId[compra.id] ?? iconSuggestion.iconId ?? "kabum";
 
                     return (
-                    <div key={compra.id} className="fintech-surface-subtle touch-feedback p-2 text-sm" data-testid={`compra-${compra.id}`}>
-                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-2.5">
-                          <BrandIconDisplay
-                            name={compra.descricao}
-                            iconeId={iconSuggestion.shouldAutoApply ? iconSuggestion.iconId : undefined}
-                            size="sm"
-                          />
+                    <div key={compra.id} className="py-4 text-sm first:pt-2 last:pb-1" data-testid={`compra-${compra.id}`}>
+                        <div className="flex items-start gap-3">
+                          {compra.iconeId || iconSuggestion.shouldAutoApply ? <BrandIconDisplay name={compra.descricao} iconeId={compra.iconeId ?? iconSuggestion.iconId ?? undefined} size="sm" /> : <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">{Number(compra.parcelas) > 1 ? <Repeat2 className="h-5 w-5" aria-hidden="true" /> : <ShoppingBag className="h-5 w-5" aria-hidden="true" />}</span>}
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
                               <p className="font-medium break-words">{compra.descricao}</p>
@@ -340,11 +343,6 @@ export function CartoesComprasGrid({
                               {invoicePaymentStatus === "parcialmente_pago" ? (
                                 <span className="inline-flex flex-shrink-0 items-center rounded bg-amber-500/10 px-1.5 py-0.5 text-xs text-amber-700 dark:text-amber-300">
                                   Parcialmente pago
-                                </span>
-                              ) : null}
-                              {invoicePaymentStatus === "pendente" ? (
-                                <span className="inline-flex flex-shrink-0 items-center rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
-                                  Pendente
                                 </span>
                               ) : null}
                               {aguardandoReembolso ? (
@@ -369,10 +367,6 @@ export function CartoesComprasGrid({
                                 </span>
                               ) : null}
                             </div>
-                            <p className="mt-0.5 text-[11px] text-muted-foreground">
-                              {compra.parcelaAtual}/{compra.parcelas}x de {formatCurrency(Number(compra.valorParcela))}
-                              {" · "}total: {formatCurrency(Number(compra.valorTotal))}
-                            </p>
                             {shouldShowSuggestion ? (
                               <div className="mt-1.5 space-y-1.5 rounded-md border border-dashed border-blue-200 bg-blue-50/60 p-2 text-[11px] text-blue-900 dark:border-blue-800 dark:bg-blue-950/20 dark:text-blue-200">
                                 <p className="font-medium">
@@ -456,56 +450,21 @@ export function CartoesComprasGrid({
                               </div>
                             ) : null}
                           </div>
-                          <div className="flex w-full flex-shrink-0 items-center justify-between gap-1 sm:w-auto sm:justify-end">
-                            <span className="text-xs font-semibold">{formatCurrency(Number(compra.valorParcela))}</span>
-                            {isCompraReembolsoOutstanding(reembolsoStatus) ? (
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-7 w-7"
-                                aria-label="Marcar compra como reembolsada"
-                                title="Marcar como reembolsado"
-                                onClick={() => onMarcarReembolso(compra.id)}
-                                data-testid={`button-reembolso-${compra.id}`}
-                              >
-                                <RefreshCw className={`h-3 w-3 ${reembolsoVencido ? "text-red-600" : "text-amber-600"}`} />
-                              </Button>
-                            ) : null}
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-7 w-7"
-                              aria-label="Ver parcelas da compra"
-                              title="Ver parcelas"
-                              onClick={() => onOpenParcelas(compra)}
-                              data-testid={`button-view-parcelas-${compra.id}`}
-                            >
-                              <List className="h-3 w-3 text-muted-foreground" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-7 w-7"
-                              onClick={() => onEditCompra(compra)}
-                              data-testid={`button-edit-compra-${compra.id}`}
-                              aria-label="Editar compra"
-                              title="Editar compra"
-                            >
-                              <Pencil className="h-3 w-3 text-muted-foreground" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-7 w-7"
-                              onClick={() => onDeleteCompra(compra)}
-                              data-testid={`button-delete-compra-${compra.id}`}
-                              aria-label="Excluir compra"
-                              title="Excluir compra"
-                            >
-                              <Trash2 className="h-3 w-3 text-muted-foreground" />
-                            </Button>
+                          <div className="flex shrink-0 flex-col items-end gap-1">
+                            <p className="whitespace-nowrap text-sm font-semibold tabular-nums">{formatCurrency(progress.installmentAmount)}<span className="ml-1 text-[11px] font-normal text-muted-foreground">{progress.amountSuffix}</span></p>
+                            <div className="flex items-center gap-1">
+                              {isCompraReembolsoOutstanding(reembolsoStatus) && <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Marcar compra como reembolsada" title="Marcar como reembolsado" onClick={() => onMarcarReembolso(compra.id)} data-testid={`button-reembolso-${compra.id}`}><RefreshCw className={`h-4 w-4 ${reembolsoVencido ? "text-red-600" : "text-amber-600"}`} /></Button>}
+                              <DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" aria-label={`Ações de ${compra.descricao}`} data-testid={`button-compra-actions-${compra.id}`}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  <DropdownMenuItem onSelect={() => onOpenParcelas(compra)} data-testid={`button-view-parcelas-${compra.id}`}><List className="mr-2 h-4 w-4" />Ver parcelas</DropdownMenuItem>
+                                  <DropdownMenuItem onSelect={() => onEditCompra(compra)} data-testid={`button-edit-compra-${compra.id}`}><Pencil className="mr-2 h-4 w-4" />Editar compra</DropdownMenuItem>
+                                  <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => onDeleteCompra(compra)} data-testid={`button-delete-compra-${compra.id}`}><Trash2 className="mr-2 h-4 w-4" />Excluir compra</DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            </div>
                           </div>
                         </div>
+                        <PurchaseInstallmentProgress compra={compra} parcelas={compraParcelas} invoiceMonth={invoiceMonthReference} formatCurrency={formatCurrency} />
                       </div>
                     );
                   })}
