@@ -1,3 +1,5 @@
+import { ResizableDashboardShortcut } from "./ResizableDashboardShortcut";
+import type { DashboardShortcutSizes, DashboardShortcutSize } from "@shared/dashboard-layout";
 import {
   BarChart3, CalendarDays, CreditCard, History,
   PiggyBank, Receipt, Repeat, Pencil, Check, X, Plus, Target, Users, Wallet, Calculator, Calendar, GripVertical,
@@ -15,7 +17,7 @@ const icons: Record<string, typeof Users> = {
   "/simulador": Calculator, "/relatorios": BarChart3,
 };
 
-export function DashboardQuickActions({ onNavigate, editing: externalEditing }: { onNavigate: (url: string) => void; editing?: boolean }) {
+export function DashboardQuickActions({ onNavigate, editing: externalEditing, sizes = {}, onSizeChange }: { onNavigate: (url: string) => void; editing?: boolean; sizes?: DashboardShortcutSizes; onSizeChange?: (url: string, size: DashboardShortcutSize) => void }) {
   const { prefs, setDashboardQuickActions, isEssentialMode } = useUIPreferences();
   const [localEditing, setEditing] = useState(false);
   const editing = externalEditing ?? localEditing;
@@ -60,7 +62,7 @@ export function DashboardQuickActions({ onNavigate, editing: externalEditing }: 
   return (
     <section aria-label="Atalhos do painel" data-testid="essencial-atalhos-uteis" onKeyDown={event => { if (event.key === "Escape" && externalEditing === undefined) { setEditing(false); setDrag(null); } }}>
       {(externalEditing === undefined || editing) && <div className="mb-2 flex min-h-9 flex-wrap items-center justify-end gap-2">
-        {editing && <p className="mr-auto text-xs text-muted-foreground">Arraste pelo ícone para organizar os atalhos.{externalEditing !== undefined && " Os atalhos são salvos automaticamente."}</p>}
+        {editing && <p className="mr-auto text-xs text-muted-foreground">Arraste pelo ícone para organizar os atalhos.{externalEditing !== undefined && " A ordem é salva automaticamente; salve os tamanhos em Salvar organização."}</p>}
         {editing && <Popover>
           <PopoverTrigger asChild><Button type="button" variant="outline" size="sm" className="rounded-xl" disabled={prefs.dashboardQuickActions.length >= MAX_DASHBOARD_SHORTCUTS}><Plus className="mr-1 h-4 w-4" />Adicionar atalho</Button></PopoverTrigger>
           <PopoverContent align="end" className="max-h-[60dvh] w-64 overflow-y-auto rounded-xl p-2">
@@ -72,16 +74,17 @@ export function DashboardQuickActions({ onNavigate, editing: externalEditing }: 
           {editing ? <><Check className="mr-1 h-4 w-4" />Concluir</> : <Pencil className="h-4 w-4" aria-hidden="true" />}
         </Button>}
       </div>}
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-3">
+      <div className="flex flex-wrap items-start gap-3">
         {prefs.dashboardQuickActions.map((url) => {
           const action = DASHBOARD_SHORTCUT_OPTIONS.find((item) => item.url === url);
           if (!action) return null;
           const Icon = icons[url];
           return (
-            <div key={url} data-quick-action-url={url}
+            <ResizableDashboardShortcut key={url} url={url} title={action.title} size={sizes[url] ?? { width: 100 / Math.min(3, Math.max(1, prefs.dashboardQuickActions.length)), height: 112 }} editing={editing} onChange={onSizeChange ? size => onSizeChange(url, size) : undefined}
               className={`relative rounded-xl border bg-card transition-colors ${isEssentialMode ? "essential-surface" : ""} ${drag?.overUrl === url && drag.url !== url ? "border-primary ring-2 ring-primary/50" : "border-border"} ${drag?.url === url ? "opacity-50" : ""}`}>
               <Button type="button" variant="ghost"
-                className={`h-auto min-h-16 w-full flex-col gap-2 rounded-xl ${editing ? "px-10" : "px-4"} py-4 text-center ${isEssentialMode ? "essential-shortcut" : ""}`}
+                style={{ height: "100%", minHeight: 0 }}
+                className={`dashboard-shortcut-button w-full flex-col gap-2 rounded-xl ${editing ? "px-10" : "px-4"} py-4 text-center ${isEssentialMode ? "essential-shortcut" : ""}`}
                 onClick={() => { if (!editing) onNavigate(url); }} aria-disabled={editing} tabIndex={editing ? -1 : 0} data-testid={`quick-action-${url.slice(1)}`}>
                 <span className={isEssentialMode ? "essential-icon" : ""}><Icon className="h-5 w-5" aria-hidden="true" /></span>
                 <span className="text-sm font-medium">{action.title}</span>
@@ -101,7 +104,7 @@ export function DashboardQuickActions({ onNavigate, editing: externalEditing }: 
                   <Button type="button" variant="ghost" size="icon" className="h-8 w-8 rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive" aria-label={`Remover atalho ${action.title}`} title={`Remover ${action.title}`} onClick={() => setDashboardQuickActions(prefs.dashboardQuickActions.filter(item => item !== url))}><X className="h-4 w-4" aria-hidden="true" /></Button>
                 </div>
               )}
-            </div>
+            </ResizableDashboardShortcut>
           );
         })}
       </div>
