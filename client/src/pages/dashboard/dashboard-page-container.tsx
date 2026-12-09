@@ -967,7 +967,9 @@ export default function Dashboard() {
             </Card>
           </DashboardBalanceModeTooltip>
         )),
-          atalhos: <DashboardQuickActions onNavigate={setLocation} editing={layoutEditor.editing} />,
+          atalhos: <DashboardQuickActions onNavigate={setLocation} editing={layoutEditor.editing}
+            sizes={layoutEditor.layout.find(block => block.id === "atalhos")?.shortcutSizes}
+            onSizeChange={(url, size) => layoutEditor.update(layoutEditor.layout.map(block => block.id === "atalhos" ? { ...block, shortcutSizes: { ...block.shortcutSizes, [url]: size } } : block))} />,
           proxima: (<Card className="essential-surface flex flex-col" data-testid="essencial-proxima-conta">
             <CardHeader className="pb-2">
             <CardTitle className="flex items-center gap-3 text-base"><span className="essential-icon"><Receipt aria-hidden="true" /></span>Próxima conta</CardTitle>
