@@ -30,7 +30,7 @@ async function buildPreview(client:PoolClient,userId:string,input:Input,importId
   // An existing partial ledger allocation must be reviewed; never turn it into a second full receipt.
   const partials=await client.query(`SELECT parcela_compra_id FROM pessoa_saldo_movimentacoes WHERE user_id=$1 AND pessoa_id=$2 AND parcela_compra_id IS NOT NULL AND tipo='debito'`,[userId,input.personId]);
   const partialIds=new Set(partials.rows.map(r=>r.parcela_compra_id));
-  const history=await client.query("SELECT confirmed_payload FROM import_logs WHERE user_id=$1 AND source_type='acerto_reembolso' AND status='acerto_confirmed'",[userId]);
+  const history=await client.query("SELECT confirmed_payload FROM acerto_imports WHERE user_id=$1 AND source_type='acerto_reembolso' AND status='acerto_confirmed'",[userId]);
   const appliedKeys=new Set<string>();
   for(const log of history.rows){const h=JSON.parse(log.confirmed_payload);if(h.personId===input.personId)for(const key of h.appliedKeys??[])appliedKeys.add(key);}
   const sourceKeys=new Map(input.backup.dados.entries.map(e=>[e.id,digest({personId:input.personId,sourcePersonId:input.sourcePersonId,entry:e})]));
@@ -41,18 +41,16 @@ async function buildPreview(client:PoolClient,userId:string,input:Input,importId
 }
 export function registerAcertoImportRoutes(app:Express,pool:Pool,requireAuth:RequestHandler,rateLimit:RequestHandler){
   app.get("/api/acerto/history",requireAuth,async(req,res)=>{
-    try{const result=await pool.query("SELECT id,confirmed_at,confirmed_payload FROM import_logs WHERE user_id=$1 AND source_type='acerto_reembolso' AND status='acerto_confirmed' ORDER BY confirmed_at DESC LIMIT 10",[(req.user as {id:string}).id]);return res.json(result.rows.map(r=>({id:r.id,date:r.confirmed_at,...JSON.parse(r.confirmed_payload)})));}catch{return res.status(500).json({message:"Não foi possível carregar o histórico"});}
+    try{const result=await pool.query("SELECT id,confirmed_at,confirmed_payload FROM acerto_imports WHERE user_id=$1 AND source_type='acerto_reembolso' AND status='acerto_confirmed' ORDER BY confirmed_at DESC LIMIT 10",[(req.user as {id:string}).id]);return res.json(result.rows.map(r=>({id:r.id,date:r.confirmed_at,...JSON.parse(r.confirmed_payload)})));}catch{return res.status(500).json({message:"Não foi possível carregar o histórico"});}
   });
   app.post("/api/acerto/preview",rateLimit,requireAuth,async(req,res)=>{
     const parsed=previewBody.safeParse(req.body);if(!parsed.success)return res.status(400).json({message:"Arquivo Acerto de Contas inválido ou parâmetros incompletos"});
     const userId=(req.user as { id: string }).id;const client=await pool.connect();
     try{
       await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ");
-      const cards=await client.query('SELECT id FROM cartoes WHERE user_id=$1 ORDER BY id LIMIT 1',[userId]);
-      if(!cards.rows[0])throw new ImportError("Cadastre seu cartão antes de conciliar os reembolsos");
-      const log=await client.query(`INSERT INTO import_logs (user_id,cartao_id,source_type,source_name,status,request_payload,preview_payload) VALUES ($1,$2,'acerto_reembolso','Acerto de Contas','acerto_preview',$3,'{}') RETURNING id`,[userId,cards.rows[0].id,JSON.stringify(parsed.data)]);
+      const log=await client.query(`INSERT INTO acerto_imports (user_id,source_type,source_name,status,request_payload,preview_payload) VALUES ($1,'acerto_reembolso','Acerto de Contas','acerto_preview',$2,'{}') RETURNING id`,[userId,JSON.stringify(parsed.data)]);
       const result=await buildPreview(client,userId,parsed.data,log.rows[0].id);
-      await client.query('UPDATE import_logs SET preview_payload=$1,total_items=$2 WHERE id=$3 AND user_id=$4',[JSON.stringify(result),result.rows.length,result.importId,userId]);
+      await client.query('UPDATE acerto_imports SET preview_payload=$1,total_items=$2 WHERE id=$3 AND user_id=$4',[JSON.stringify(result),result.rows.length,result.importId,userId]);
       await client.query("COMMIT");return res.json(result);
     }catch(e){await client.query("ROLLBACK");return res.status(e instanceof ImportError?e.status:500).json({message:e instanceof ImportError?e.message:"Não foi possível analisar a importação"});}finally{client.release();}
   });
@@ -63,12 +61,12 @@ export function registerAcertoImportRoutes(app:Express,pool:Pool,requireAuth:Req
       await client.query("BEGIN");
       // Serialize concurrent imports per account, and lock owned rows against manual updates.
       await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[`acerto:${userId}`]);
-      const logs=await client.query("SELECT * FROM import_logs WHERE id=$1 AND user_id=$2 AND source_type='acerto_reembolso' FOR UPDATE",[parsed.data.importId,userId]);
+      const logs=await client.query("SELECT * FROM acerto_imports WHERE id=$1 AND user_id=$2 AND source_type='acerto_reembolso' FOR UPDATE",[parsed.data.importId,userId]);
       const log=logs.rows[0];if(!log)throw new ImportError("Importação não encontrada nesta conta",404);
       if(log.status==='acerto_confirmed'){await client.query('COMMIT');return res.json({...JSON.parse(log.confirmed_payload),alreadyConfirmed:true});}
       if(log.status!=="acerto_preview")throw new ImportError("Esta prévia não está disponível para confirmação",409);
       const input=previewBody.parse(JSON.parse(log.request_payload));
-      const duplicate=await client.query("SELECT confirmed_payload FROM import_logs WHERE user_id=$1 AND source_type='acerto_reembolso' AND status='acerto_confirmed' AND request_payload=$2 ORDER BY confirmed_at DESC",[userId,log.request_payload]);
+      const duplicate=await client.query("SELECT confirmed_payload FROM acerto_imports WHERE user_id=$1 AND source_type='acerto_reembolso' AND status='acerto_confirmed' AND request_payload=$2 ORDER BY confirmed_at DESC",[userId,log.request_payload]);
       for(const previous of duplicate.rows){
         const result=JSON.parse(previous.confirmed_payload);
         const keys=new Set<string>(result.appliedKeys??[]);
@@ -105,7 +103,7 @@ export function registerAcertoImportRoutes(app:Express,pool:Pool,requireAuth:Req
         }
       }
       const result={...fresh,applied:rows.length,personId:input.personId,appliedKeys:rows.map(row=>digest({personId:input.personId,sourcePersonId:input.sourcePersonId,entry:input.backup.dados.entries.find(e=>e.id===row.sourceId)}))};
-      await client.query("UPDATE import_logs SET status='acerto_confirmed',confirmed_at=NOW(),confirmed_payload=$1,imported_items=$2,skipped_items=$3 WHERE id=$4 AND user_id=$5",[JSON.stringify(result),rows.length,fresh.rows.length-rows.length,log.id,userId]);
+      await client.query("UPDATE acerto_imports SET status='acerto_confirmed',confirmed_at=NOW(),confirmed_payload=$1,imported_items=$2,skipped_items=$3 WHERE id=$4 AND user_id=$5",[JSON.stringify(result),rows.length,fresh.rows.length-rows.length,log.id,userId]);
       await client.query('COMMIT');return res.json(result);
     }catch(e){await client.query('ROLLBACK');return res.status(e instanceof ImportError?e.status:500).json({message:e instanceof ImportError?e.message:"Não foi possível aplicar a importação. Nenhuma baixa foi gravada"});}finally{client.release();}
   });
